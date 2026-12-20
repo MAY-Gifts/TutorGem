@@ -233,9 +233,9 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     if (skipNextAutosaveRef.current) { skipNextAutosaveRef.current = false; return }
     const pending = getSaveableAnswers(questions, answers)
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
+    const sequence = ++saveSequenceRef.current
     setSaveState('saving')
     saveTimerRef.current = window.setTimeout(() => {
-      const sequence = ++saveSequenceRef.current
       const previousSave = savePromiseRef.current
       const task = (async () => {
         if (previousSave) await previousSave.catch(() => {})
