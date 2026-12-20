@@ -197,3 +197,14 @@ The additional 100 items extend coverage across chemical combination and stoichi
 7. Attempt duplicate submission and confirm the server rejects the second finalization.
 
 Do not mark CBT reliability fully verified until these checks pass with a real test-student account.
+
+### Recent reliability regression hardening — 20 December 2026
+
+- Remaining-time calculation rounds elapsed fractional seconds up, so restoring an attempt cannot grant extra time after a refresh.
+- Automated tests cover fractional-second boundaries, future start timestamps, invalid timestamps, and zero/negative duration handling.
+- Answer-sheet utility tests cover option A (index zero), stable question ordering, cleared answers, unanswered questions, duplicate IDs, foreign IDs, invalid option values, and safe navigation-index clamping.
+- Submission uses a synchronous lock to prevent rapid repeated clicks and timer/manual-submit overlap from issuing duplicate grading requests. The lock is released on recoverable failures so the student can retry.
+- The countdown now invokes automatic submission from an effect callback rather than performing a side effect inside a React state updater.
+- The latest submission-lock and timer regression commits passed GitHub Actions build-and-test checks. The latest timer-effect refactor is awaiting its own CI run.
+- These automated checks do not replace the required real authenticated student browser journey below.
+
