@@ -169,7 +169,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     const { data: attempt, error: attemptError } = await client.from('exam_attempts').insert({
       user_id: userData.user.id, exam_id: exam.id, exam_title: exam.title, exam_type: exam.exam_type,
       total_questions: loaded.length, status: 'in_progress', score: 0, correct_answers: 0
-    }).select('id').single()
+    }).select('id,started_at').single()
     if (attemptError || !attempt) {
       setSubmitting(false)
       if (attemptError?.code === '23505') {
@@ -187,7 +187,9 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     setAttemptId(attempt.id)
     setAnswers({})
     setCurrent(0)
-    setSecondsLeft(exam.duration_minutes * 60)
+    // Anchor the countdown to the database-created attempt timestamp so
+    // request/response latency cannot grant extra examination time.
+    setSecondsLeft(getRemainingSeconds(attempt.started_at, exam.duration_minutes))
     setSaveState('idle')
     setResult(null); setReview([]); setShowReview(false)
     setSubmitting(false)
