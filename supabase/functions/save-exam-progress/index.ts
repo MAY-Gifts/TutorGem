@@ -35,67 +35,37 @@ Deno.serve(async (req: Request) => {
 
   let payload: { attempt_id?: string; answers?: SubmittedAnswer[] };
   try { payload = await req.json(); } catch { return json({ error: "Invalid request body." }, 400); }
-  if (!payload.attempt_id || !Array.isArray(payload.answers) || payload.answers.length > 500) {
-    return json({ error: "An attempt ID and a valid answer list are required." }, 400);
+
+  if (typeof payload.attempt_id !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.attempt_id)) {
+    return json({ error: "A valid attempt ID is required." }, 400);
   }
-  if (payload.answers.length === 0) return json({ success: true, saved: 0 });
+  if (!Array.isArray(payload.answers) || payload.answers.length > 500) {
+    return json({ error: "A valid answer list is required." }, 400);
+  }
 
   const seen = new Set<string>();
   for (const answer of payload.answers) {
-    if (!answer || typeof answer.question_id !== "string" || !answer.question_id ||
-      !(answer.selected_option === null ||
-        (Number.isInteger(answer.selected_option) && answer.selected_option >= 0 && answer.selected_option <= 3)) ||
-      seen.has(answer.question_id)) {
+    if (!answer || typeof answer.question_id !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(answer.question_id) ||
+        !(answer.selected_option === null ||
+          (Number.isInteger(answer.selected_option) && answer.selected_option >= 0 && answer.selected_option <= 3)) ||
+        seen.has(answer.question_id)) {
       return json({ error: "One or more answers are malformed." }, 400);
     }
     seen.add(answer.question_id);
   }
 
-  const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: attempt, error: attemptError } = await admin
-    .from("exam_attempts")
-    .select("id,user_id,status,started_at,total_questions,exam_id")
-    .eq("id", payload.attempt_id)
-    .maybeSingle();
+  const admin = createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await admin.rpc("save_exam_progress", {
+    p_attempt_id: payload.attempt_id,
+    p_user_id: user.id,
+    p_answers: payload.answers,
+  });
+  if (error) return json({ error: "Your answers could not be saved. Please retry." }, 500);
 
-  if (attemptError || !attempt) return json({ error: "Exam attempt was not found." }, 404);
-  if (attempt.user_id !== user.id) return json({ error: "You cannot save another student's attempt." }, 403);
-  if (attempt.status !== "in_progress") return json({ error: "This examination is no longer in progress." }, 409);
-
-  const { data: exam, error: examError } = await admin.from("exams")
-    .select("duration_minutes").eq("id", attempt.exam_id).maybeSingle();
-  if (examError || !exam) return json({ error: "The examination settings could not be verified." }, 500);
-
-  const maxDuration = Math.max(0, Number(exam.duration_minutes || 0) * 60);
-  const startedAt = new Date(attempt.started_at).getTime();
-  const elapsed = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
-  if (maxDuration > 0 && elapsed > maxDuration + 30) {
-    // Leave the attempt recoverable. The grading function will finalize it
-    // from the last persisted answers without accepting late client changes.
-    return json({ error: "Time has expired. Your last saved answers will be marked." }, 409);
-  }
-
-  const { data: links, error: linksError } = await admin.from("exam_questions")
-    .select("question_id").eq("exam_id", attempt.exam_id);
-  if (linksError) return json({ error: "Could not validate the examination question list." }, 500);
-  const allowedIds = new Set((links || []).map((row) => row.question_id));
-  if (allowedIds.size !== attempt.total_questions ||
-      payload.answers.some((answer) => !allowedIds.has(answer.question_id))) {
-    return json({ error: "One or more answers do not belong to this examination." }, 400);
-  }
-
-  const now = new Date().toISOString();
-  const rows = payload.answers.map((answer) => ({
-    attempt_id: attempt.id,
-    question_id: answer.question_id,
-    selected_option: answer.selected_option,
-    is_correct: null,
-    answered_at: answer.selected_option === null ? null : now,
-  }));
-
-  const { error: saveError } = await admin.from("attempt_answers")
-    .upsert(rows, { onConflict: "attempt_id,question_id" });
-  if (saveError) return json({ error: "Your answers could not be saved. Please retry." }, 500);
-
-  return json({ success: true, saved: rows.length, saved_at: now });
+  const status = Number(data?.status) || 200;
+  return json(data, status);
 });
