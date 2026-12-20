@@ -23,6 +23,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   const [secondsLeft, setSecondsLeft] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [checkingAttempt, setCheckingAttempt] = useState(true)
   const [confirmSubmit, setConfirmSubmit] = useState(false)
   const [result, setResult] = useState<{score:number;correct_answers:number;total_questions:number}|null>(null)
   const [review, setReview] = useState<Review[]>([])
@@ -44,6 +45,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   useEffect(() => { void loadExams() }, [])
 
   async function restoreLatestAttempt() {
+    try {
     const { data: userData } = await client.auth.getUser()
     if (!userData.user) return
     const { data: attempt, error } = await client.from('exam_attempts')
@@ -93,11 +95,15 @@ export default function ExamExperience({ client, initialPractice = false, onMess
         onMessage(data?.error || gradeError?.message || 'The expired examination could not be finalized.')
       }
     }
+    } finally {
+      setCheckingAttempt(false)
+    }
   }
 
   useEffect(() => { void restoreLatestAttempt() }, [])
 
   async function beginExam(exam: Exam) {
+    if (checkingAttempt) { onMessage('Please wait while TutorGem checks for an unfinished examination.'); return }
     setInstructionsOpen(null)
     const { data: userData } = await client.auth.getUser()
     if (!userData.user) { onMessage('Please sign in before starting an examination.'); return }
@@ -210,7 +216,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   return <section className="exam-library">
     <div className="exam-library-head"><div><span className="section-kicker">{initialPractice?'PRACTICE CENTRE':'EXAMINATION LIBRARY'}</span><h2>{initialPractice?'Choose a practice exam':'Explore examinations'}</h2><p>{initialPractice?'Build speed and confidence with timed CBT practice.':'Select an examination to view available practice papers.'}</p></div><div className="library-count"><FileText size={17}/><b>{exams.length}</b><span>published exams</span></div></div>
     <div className="exam-filters">{['ALL','JAMB','WAEC','NECO','POST_UTME','GENERAL'].map(type=><button key={type} className={filter===type?'active':''} onClick={()=>setFilter(type)}>{type==='ALL'?'All exams':type.replace('_',' ')}</button>)}</div>
-    {loading?<div className="library-empty">Loading examination library…</div>:visible.length?<div className="library-grid">{visible.map(exam=><article className={`library-card ${examColors[exam.exam_type]||''}`} key={exam.id}><div className="library-card-top"><span className="library-brand">{exam.exam_type.replace('_',' ')}</span><span className="library-arrow"><ArrowRight size={17}/></span></div><h3>{exam.title}</h3><p>{exam.description||'Timed examination practice designed to help you prepare with confidence.'}</p><div className="library-meta"><span><FileText size={14}/>{exam.total_questions} questions</span><span><Clock3 size={14}/>{exam.duration_minutes} minutes</span></div><button className="library-start" onClick={()=>setInstructionsOpen(exam)}>View exam <ArrowRight size={15}/></button></article>)}</div>:<div className="library-empty"><div className="empty-icon"><GraduationCap size={28}/></div><h3>No published exams yet</h3><p>New practice papers will appear here when they are published by the TutorGem team.</p></div>}
+    {checkingAttempt&&!activeExam&&<div className="library-empty">Checking for an unfinished examination…</div>}{loading?<div className="library-empty">Loading examination library…</div>:visible.length?<div className="library-grid">{visible.map(exam=><article className={`library-card ${examColors[exam.exam_type]||''}`} key={exam.id}><div className="library-card-top"><span className="library-brand">{exam.exam_type.replace('_',' ')}</span><span className="library-arrow"><ArrowRight size={17}/></span></div><h3>{exam.title}</h3><p>{exam.description||'Timed examination practice designed to help you prepare with confidence.'}</p><div className="library-meta"><span><FileText size={14}/>{exam.total_questions} questions</span><span><Clock3 size={14}/>{exam.duration_minutes} minutes</span></div><button className="library-start" disabled={checkingAttempt} onClick={()=>setInstructionsOpen(exam)}>{checkingAttempt?'Checking your exam…':'View exam'} <ArrowRight size={15}/></button></article>)}</div>:<div className="library-empty"><div className="empty-icon"><GraduationCap size={28}/></div><h3>No published exams yet</h3><p>New practice papers will appear here when they are published by the TutorGem team.</p></div>}
     {instructionsOpen&&<div className="cbt-confirm-backdrop"><div className="cbt-confirm exam-instructions"><button className="cbt-confirm-close" onClick={()=>setInstructionsOpen(null)}><X/></button><span className="section-kicker">{instructionsOpen.exam_type} EXAMINATION</span><h3>{instructionsOpen.title}</h3><p>{instructionsOpen.description||'You are about to begin a timed practice examination.'}</p><div className="instruction-metrics"><span><FileText size={15}/>{instructionsOpen.total_questions} questions</span><span><Clock3 size={15}/>{instructionsOpen.duration_minutes} minutes</span></div>{instructionsOpen.instructions&&<div className="instruction-text"><b>Instructions</b><p>{instructionsOpen.instructions}</p></div>}<div className="cbt-confirm-actions"><button className="cbt-secondary" onClick={()=>setInstructionsOpen(null)}>Not now</button><button className="hero-cta" onClick={()=>void beginExam(instructionsOpen)}>Start examination <ArrowRight size={15}/></button></div></div></div>}
   </section>
 }
