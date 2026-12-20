@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, FileText, Flag, GraduationCap, ListChecks, RotateCcw, ShieldCheck, XCircle } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, FileText, Flag, GraduationCap, ListChecks, ShieldCheck, X, XCircle } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Exam = { id: string; title: string; exam_type: string; description: string | null; duration_minutes: number; total_questions: number; instructions: string | null }
