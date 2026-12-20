@@ -6,6 +6,8 @@ import {
   getSafeQuestionIndex,
   getSaveableAnswers,
   isCompleteAnswerSheet,
+  orderQuestionsByIds,
+  shuffleQuestions,
 } from './exam-utils'
 
 const questions = [{ id: 'q1' }, { id: 'q2' }, { id: 'q3' }]
@@ -125,5 +127,40 @@ describe('CBT answer persistence helpers', () => {
       { question_id: 'q1', selected_option: null },
       { question_id: 'q2', selected_option: null },
     ], ['q1', 'q1'])).toBe(false)
+  })
+})
+
+
+describe('per-attempt question ordering', () => {
+  it('shuffles a copy without mutating the published exam order', () => {
+    const original = [{ id: 'q1' }, { id: 'q2' }, { id: 'q3' }, { id: 'q4' }]
+    const values = [0, 0, 0]
+    let cursor = 0
+    const shuffled = shuffleQuestions(original, () => values[cursor++])
+
+    expect(shuffled.map(question => question.id)).toEqual(['q2', 'q3', 'q4', 'q1'])
+    expect(original.map(question => question.id)).toEqual(['q1', 'q2', 'q3', 'q4'])
+    expect(new Set(shuffled.map(question => question.id)).size).toBe(original.length)
+  })
+
+  it('restores the exact saved order after a refresh', () => {
+    const loaded = [{ id: 'q1' }, { id: 'q2' }, { id: 'q3' }]
+    expect(orderQuestionsByIds(loaded, ['q3', 'q1', 'q2']).map(question => question.id))
+      .toEqual(['q3', 'q1', 'q2'])
+  })
+
+  it('falls back safely for missing, duplicate, or foreign saved IDs', () => {
+    const loaded = [{ id: 'q1' }, { id: 'q2' }]
+    expect(orderQuestionsByIds(loaded, null)).toEqual(loaded)
+    expect(orderQuestionsByIds(loaded, ['q1'])).toEqual(loaded)
+    expect(orderQuestionsByIds(loaded, ['q1', 'q1'])).toEqual(loaded)
+    expect(orderQuestionsByIds(loaded, ['q1', 'foreign'])).toEqual(loaded)
+  })
+
+  it('keeps independent shuffled orders as independent sequences', () => {
+    const original = [{ id: 'q1' }, { id: 'q2' }, { id: 'q3' }, { id: 'q4' }]
+    const first = shuffleQuestions(original, () => 0)
+    const second = shuffleQuestions(original, () => 0.99)
+    expect(first.map(question => question.id)).not.toEqual(second.map(question => question.id))
   })
 })
