@@ -31,7 +31,8 @@ export function getRemainingSeconds(
   const start = startedAt instanceof Date ? startedAt.getTime() : new Date(startedAt).getTime()
   if (!Number.isFinite(start) || !Number.isFinite(now) || !Number.isFinite(durationMinutes)) return 0
   const duration = Math.max(0, Math.floor(durationMinutes * 60))
-  const elapsed = Math.max(0, Math.floor((now - start) / 1000))
+  // Round elapsed time up so sub-second clock differences never grant extra exam time.
+  const elapsed = Math.max(0, Math.ceil((now - start) / 1000))
   return Math.max(0, duration - elapsed)
 }
 
