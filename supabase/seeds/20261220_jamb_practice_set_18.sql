@@ -89,7 +89,7 @@ with qdata(item_code,subject_name,exam_slug,topic,difficulty,question_text,optio
 ('TG-JAMB-ISL-060','Islamic Studies','jamb-islamic-studies-practice-18','Worship and practice','easy','The direction Muslims face during salah is the','["mihrab","qiblah","minbar","safa"]',1,'Qiblah is the direction towards the Ka''bah in Makkah during prayer.')
 ), inserted as (
  insert into public.questions(subject_id,exam_type,topic,question_text,options,difficulty,source_year,is_published,created_by)
- select s.id,'JAMB',q.topic,q.question_text,q.options,q.difficulty,null,true,(select id from public.profiles where lower(email)=lower('oghenetegaumunadi@gmail.com'))
+ select s.id,'JAMB',q.topic,q.question_text,q.options::jsonb,q.difficulty,null,true,(select id from public.profiles where lower(email)=lower('oghenetegaumunadi@gmail.com'))
  from qdata q join public.subjects s on s.name=q.subject_name
  where not exists(select 1 from private.question_provenance p where p.item_code=q.item_code)
  returning id,question_text
