@@ -108,10 +108,44 @@ The corresponding live question records and private answer keys/explanations wer
 - Increase challenge gradually after content review; do not manufacture difficulty tags to satisfy a quota.
 - Subject-expert review is still required before describing this set as validated.
 
+## Chemistry — expansion to 200
+
+Reference: JAMB IBASS Chemistry e-syllabus, https://ibass.jamb.gov.ng/e-syllabus (official syllabus portal). Current topic coverage was planned against the published Chemistry topic framework; confirm the active syllabus document on IBASS before any year-specific claims.
+
+### Structural and difficulty verification
+
+- 200 Chemistry questions are present and published.
+- All 200 have exactly four options, a private answer key, an explanation, and a provenance record.
+- No weak/placeholder explanations were found in the final check.
+- Exact duplicate-stem audit returned zero duplicate groups.
+- Difficulty tags: 35 easy, 117 medium, 48 hard.
+- Correct-answer positions were balanced exactly: 50 A, 50 B, 50 C, and 50 D.
+- Chemistry Practice Set 02 and Practice Set 03 are published, each with 50 linked questions positioned 1–50.
+- All 100 newly added items (CHM-101–CHM-200) are TutorGem-authored original practice questions, not historical JAMB past-paper reproductions.
+
+### Coverage expanded
+
+The additional 100 items extend coverage across chemical combination and stoichiometry, gas laws and kinetic theory, atomic structure and periodicity, bonding, nuclear chemistry, solubility, air and water, environmental pollution, acids/bases/buffers/titration, redox, electrolysis and Faraday calculations, energy changes, reaction rates and equilibrium, non-metals, metals and extraction, organic chemistry, chemistry and industry, and Earth/astronomical chemistry.
+
+### Quality corrections
+
+- Replaced 10 exact/repetitive stems in the initial Chemistry bank with distinct questions.
+- Corrected a calorimetry item's numerical answer and keyed option after checking the calculation.
+- Reordered options across the 200-item bank without changing the correct answer text, producing an even A–D answer-position distribution.
+- Added a final idempotent SQL seed to reproduce the answer-position balancing after content seeds.
+
+### Outstanding work
+
+- Perform a full item-by-item subject-expert review of all 200 Chemistry questions, including calculations, distractor quality, and syllabus mapping.
+- Expand any thin syllabus subtopics and add more data interpretation, laboratory-method and multi-step application items where appropriate.
+- Difficulty labels are editorial estimates; calibrate them against candidate performance after CBT usage.
+- Do not describe the bank as officially endorsed or as historical JAMB past questions.
+
 ## Audit status
 
 | Subject | Initial structural check | Syllabus/content review |
 |---|---|---|
 | Use of English | Passed with targeted fixes applied | In progress |
 | Biology | Passed with five duplicate replacements | In progress |
-| Remaining 23 JAMB subjects | Baseline integrity check passed | Not yet audited |
+| Chemistry | 200 questions; structural checks passed; 48 hard; answer positions balanced | Subject-expert review pending |
+| Remaining 22 JAMB subjects | Baseline integrity check passed | Not yet audited |
