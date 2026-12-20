@@ -177,6 +177,7 @@ The additional 100 items extend coverage across chemical combination and stoichi
 - Transactional database tests were run inside rolled-back transactions: a 50-question normal submission with all correct answers returned 50/50 (100%); an expired attempt with only one correct saved answer returned 1/50 (2%) even when the test request supplied a fully correct late answer sheet; and a retry after finalization returned the original 100% result without regrading. This confirms late answers are ignored and committed results are idempotently recoverable. Test rows were rolled back and verified absent.
 - Autosave database tests confirmed a valid two-answer save persists both rows; an autosave attempted after finalization returns HTTP-style status 409 from the database function. All test attempts and answer rows were run in rolled-back transactions.
 - A rolled-back resume-position test saved question index 7 through the database function and verified that the attempt row retained index 7. The CBT clamps restored indexes to the current question-list bounds.
+- RLS regression checks simulated an unpublished exam with unpublished linked questions. A student with an active attempt could read the exam, all 50 links, and all 50 questions; a different student and anonymous role saw zero rows. Once the attempt was marked submitted, the student again saw zero rows. All test data and publication changes were rolled back.
 
 ### Automated regression coverage
 
