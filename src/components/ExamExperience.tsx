@@ -10,6 +10,16 @@ type Review = { question_id: string; selected_option: number | null; correct_opt
 
 const examColors: Record<string,string> = { JAMB: 'jamb', WAEC: 'waec', NECO: 'neco', POST_UTME: 'postutme', GENERAL: 'general' }
 const labels = ['A', 'B', 'C', 'D']
+const resultRecoveryStorageKey = 'tutorgem.pending-result-attempt'
+const rememberPendingResult = (attemptId: string) => {
+  try { window.sessionStorage.setItem(resultRecoveryStorageKey, attemptId) } catch { /* session storage may be unavailable */ }
+}
+const getPendingResult = () => {
+  try { return window.sessionStorage.getItem(resultRecoveryStorageKey) } catch { return null }
+}
+const clearPendingResult = () => {
+  try { window.sessionStorage.removeItem(resultRecoveryStorageKey) } catch { /* session storage may be unavailable */ }
+}
 const formatTime = (seconds: number) => `${Math.floor(seconds / 3600).toString().padStart(2,'0')}:${Math.floor((seconds % 3600) / 60).toString().padStart(2,'0')}:${(seconds % 60).toString().padStart(2,'0')}`
 
 export default function ExamExperience({ client, initialPractice = false, onMessage }: Props) {
@@ -57,13 +67,16 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     if (!attempt?.exam_id) {
       // Recover a just-finalized result if the browser refreshed after the
       // server committed grading but before the result screen appeared.
+      const pendingResultAttemptId = getPendingResult()
+      if (!pendingResultAttemptId) return
       const { data: completed, error: completedError } = await client.from('exam_attempts')
         .select('id,exam_id,total_questions,duration_seconds')
+        .eq('id', pendingResultAttemptId)
         .eq('user_id', userData.user.id)
         .in('status', ['submitted', 'expired'])
-        .gte('submitted_at', new Date(Date.now() - 30 * 60 * 1000).toISOString())
-        .order('submitted_at', { ascending: false }).limit(1).maybeSingle()
-      if (completedError || !completed?.exam_id) return
+        .maybeSingle()
+      if (completedError) return
+      if (!completed?.exam_id) { clearPendingResult(); return }
 
       const [{ data: completedExam, error: completedExamError }, { data: completedLinks, error: completedLinksError }] = await Promise.all([
         client.from('exams').select('id,title,exam_type,description,duration_minutes,total_questions,instructions').eq('id', completed.exam_id).maybeSingle(),
@@ -124,6 +137,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     onMessage('Your unfinished examination has been restored. You can continue where you left off.')
 
     if (remaining === 0) {
+      rememberPendingResult(attempt.id)
       const { data, error: gradeError } = await client.functions.invoke('grade-exam-attempt', {
         body: { attempt_id: attempt.id, answers: buildAnswerSheet(loaded, restored) }
       })
@@ -143,6 +157,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   async function beginExam(exam: Exam) {
     if (checkingAttempt) { onMessage('Please wait while TutorGem checks for an unfinished examination.'); return }
     setInstructionsOpen(null)
+    clearPendingResult()
     const { data: userData } = await client.auth.getUser()
     if (!userData.user) { onMessage('Please sign in before starting an examination.'); return }
     setSubmitting(true)
@@ -187,6 +202,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
       setSubmitting(false)
       return
     }
+    rememberPendingResult(attemptId)
     const { data, error } = await client.functions.invoke('grade-exam-attempt', { body: { attempt_id: attemptId, answers: answerSheet } })
     if (error || data?.error) { onMessage(data?.error || error?.message || 'Could not grade this attempt. Your saved progress remains available.'); setSubmitting(false); return }
     setResult(data.result)
@@ -242,6 +258,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   }, [activeExam, result])
 
   function leaveExam() {
+    clearPendingResult()
     if (saveTimerRef.current) { window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
     setActiveExam(null); setQuestions([]); setAttemptId(null); setResult(null); setReview([]); setShowReview(false); setConfirmSubmit(false)
     void loadExams()
