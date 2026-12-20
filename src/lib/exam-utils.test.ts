@@ -38,6 +38,14 @@ describe('CBT answer persistence helpers', () => {
   it('never returns negative time and fails closed for invalid timestamps', () => {
     expect(getRemainingSeconds('2026-12-20T11:00:00.000Z', 30, Date.parse('2026-12-20T12:00:00.000Z'))).toBe(0)
     expect(getRemainingSeconds('not-a-date', 30, Date.now())).toBe(0)
+    expect(getRemainingSeconds('2026-12-20T12:00:00.000Z', -5, Date.parse('2026-12-20T12:00:01.000Z'))).toBe(0)
+  })
+
+  it('rounds partial elapsed seconds up so resumed exams never gain time', () => {
+    const start = Date.parse('2026-12-20T12:00:00.000Z')
+    expect(getRemainingSeconds(start, 30, start + 100)).toBe(1799)
+    expect(getRemainingSeconds(start, 30, start + 1000)).toBe(1799)
+    expect(getRemainingSeconds(start, 30, start - 1000)).toBe(1800)
   })
 
   it('restores a safe question index and clamps stale positions', () => {
