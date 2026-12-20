@@ -48,6 +48,21 @@ describe('CBT answer persistence helpers', () => {
     expect(getRemainingSeconds(start, 30, start - 1000)).toBe(1800)
   })
 
+  it('enforces exact countdown boundaries without granting an extra second', () => {
+    const start = Date.parse('2026-12-20T12:00:00.000Z')
+    const deadline = start + 30 * 60 * 1000
+
+    expect(getRemainingSeconds(start, 30, deadline - 1)).toBe(0)
+    expect(getRemainingSeconds(start, 30, deadline)).toBe(0)
+    expect(getRemainingSeconds(start, 30, deadline + 1)).toBe(0)
+  })
+
+  it('floors fractional durations to whole seconds consistently', () => {
+    const start = Date.parse('2026-12-20T12:00:00.000Z')
+    expect(getRemainingSeconds(start, 0.5, start)).toBe(30)
+    expect(getRemainingSeconds(start, 0.5, start + 29_001)).toBe(0)
+  })
+
   it('restores a safe question index and clamps stale positions', () => {
     expect(getSafeQuestionIndex(7, 10)).toBe(7)
     expect(getSafeQuestionIndex(99, 10)).toBe(9)
