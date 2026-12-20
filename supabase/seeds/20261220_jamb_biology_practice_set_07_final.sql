@@ -69,7 +69,7 @@ keyed as (
 )
 select count(*) as inserted_answer_keys from keyed;
 insert into public.exam_questions(exam_id,question_id,position)
-select e.id,p.question_id,row_number() over(order by p.item_code)::integer
+select e.id,p.question_id,((select coalesce(max(x.position),0) from public.exam_questions x where x.exam_id=e.id)+row_number() over(order by p.item_code))::integer
 from private.question_provenance p join public.exams e on e.slug=p.exam_slug
 where p.item_code between 'TG-JAMB-BIO-161' and 'TG-JAMB-BIO-200'
 and not exists(select 1 from public.exam_questions x where x.exam_id=e.id and x.question_id=p.question_id);
