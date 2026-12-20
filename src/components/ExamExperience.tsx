@@ -240,16 +240,24 @@ export default function ExamExperience({ client, initialPractice = false, onMess
       const task = (async () => {
         if (previousSave) await previousSave.catch(() => {})
         let lastError: string | null = null
-        for (let retry = 0; retry < 3; retry++) {
-          const { data, error } = await client.functions.invoke('save-exam-progress', {
-            body: { attempt_id: attemptId, answers: pending, current_question_index: current }
-          })
-          if (!error && !data?.error) {
-            if (sequence === saveSequenceRef.current) setSaveState('saved')
-            return
+        try {
+          for (let retry = 0; retry < 3; retry++) {
+            try {
+              const { data, error } = await client.functions.invoke('save-exam-progress', {
+                body: { attempt_id: attemptId, answers: pending, current_question_index: current }
+              })
+              if (!error && !data?.error) {
+                if (sequence === saveSequenceRef.current) setSaveState('saved')
+                return
+              }
+              lastError = data?.error || error?.message || 'Answer autosave failed.'
+            } catch (error) {
+              lastError = error instanceof Error ? error.message : 'The connection interrupted answer autosave.'
+            }
+            if (retry < 2) await new Promise(resolve => window.setTimeout(resolve, 350 * (retry + 1)))
           }
-          lastError = data?.error || error?.message || 'Answer autosave failed.'
-          if (retry < 2) await new Promise(resolve => window.setTimeout(resolve, 350 * (retry + 1)))
+        } catch (error) {
+          lastError = error instanceof Error ? error.message : 'Answer autosave failed unexpectedly.'
         }
         if (sequence === saveSequenceRef.current) {
           setSaveState('error')
