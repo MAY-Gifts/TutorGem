@@ -220,3 +220,10 @@ Do not mark CBT reliability fully verified until these checks pass with a real t
 - The UI reports when the latest changes could not be confirmed as saved, and distinguishes an expired result based on the last successfully persisted answer sheet.
 - This closes a debounce race where the timer could reach zero, cancel a not-yet-fired autosave, and submit before the latest answer snapshot had been persisted.
 - CI and authenticated browser verification are still required; do not mark CBT reliability complete until the real student journey passes.
+
+### Server-anchored initial countdown — 20 December 2026
+
+- New attempts now return the database-generated `started_at` timestamp to the client.
+- The initial countdown is calculated from that server timestamp with the same elapsed-time rounding used during resume, rather than starting a fresh full-duration countdown after the insert request returns.
+- This prevents database/network response latency from giving a student extra time at the beginning of an examination.
+- The browser countdown remains a display/trigger; the database finalizer remains authoritative for the deadline and its documented 30-second submission grace.
