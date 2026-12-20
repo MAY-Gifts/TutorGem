@@ -262,3 +262,15 @@ Do not mark CBT reliability fully verified until these checks pass with a real t
 - Verified live privileges with `has_table_privilege`: anon has no SELECT/INSERT/UPDATE/DELETE/TRUNCATE; authenticated has SELECT and INSERT only; service_role retains backend privileges.
 - This also prevents students from altering their saved `question_order` or changing attempt status/results through direct table writes.
 - After applying the privilege restriction, repeated the authenticated student-role insert test: the student could still create an attempt and the trigger generated 50 unique question IDs. The transaction was rolled back.
+
+### Per-attempt randomized answer-option order — 20 December 2026
+
+- Every new exam attempt now receives an independently generated A–D option order for every question. The database stores the canonical option-index permutation in `exam_attempts.question_option_order`, keyed by question UUID.
+- The existing attempt-creation trigger now generates both the question sequence and the per-question option permutations. Students can read their own mapping to render the paper, but the restricted `exam_attempts` table grants prevent them from changing it.
+- The CBT renders each question's options in the saved attempt-specific order. Refresh/resume restores that exact order; completed-result recovery restores it as well.
+- Browser selections are sent as displayed option positions. The trusted database autosave and finalization functions translate those positions back to canonical option indexes before writing `attempt_answers` and grading against the private answer keys.
+- Review data is translated back into the displayed order, so the selected answer and correct answer are highlighted against the exact options the student saw.
+- Existing attempts with a null option-order map retain the original A–D order and remain compatible.
+- Live database regression test created a synthetic 50-question attempt in a transaction, verified that all 50 question mappings contain four unique indexes in the range 0–3, verified autosave translated displayed option A into its canonical index, and submitted the displayed position of each known correct answer. The database finalizer returned 100%. The transaction was rolled back.
+- Automated frontend tests cover option rendering, non-mutating transformations, canonical/display index conversion, answer restoration, review conversion, and safe fallback for malformed maps.
+- Real authenticated browser testing—including refresh during an exam and review after submission—remains required before CBT reliability can be marked complete.
