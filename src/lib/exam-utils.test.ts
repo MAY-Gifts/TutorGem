@@ -6,8 +6,12 @@ import {
   getSafeQuestionIndex,
   getSaveableAnswers,
   isCompleteAnswerSheet,
+  mapCanonicalAnswersToDisplay,
+  mapReviewOptionsToDisplay,
+  orderQuestionOptions,
   orderQuestionsByIds,
   shuffleQuestions,
+  toDisplayOptionIndex,
 } from './exam-utils'
 
 const questions = [{ id: 'q1' }, { id: 'q2' }, { id: 'q3' }]
@@ -162,5 +166,58 @@ describe('per-attempt question ordering', () => {
     const first = shuffleQuestions(original, () => 0)
     const second = shuffleQuestions(original, () => 0.99)
     expect(first.map(question => question.id)).not.toEqual(second.map(question => question.id))
+  })
+})
+
+
+describe('per-attempt answer-option ordering', () => {
+  const optionOrders = {
+    q1: [2, 0, 3, 1],
+    q2: [1, 3, 0, 2],
+  }
+
+  it('renders options in the saved per-attempt order without mutating source questions', () => {
+    const original = [
+      { id: 'q1', options: ['A0', 'A1', 'A2', 'A3'] },
+      { id: 'q2', options: ['B0', 'B1', 'B2', 'B3'] },
+    ]
+    const displayed = orderQuestionOptions(original, optionOrders)
+
+    expect(displayed[0].options).toEqual(['A2', 'A0', 'A3', 'A1'])
+    expect(displayed[1].options).toEqual(['B1', 'B3', 'B0', 'B2'])
+    expect(original[0].options).toEqual(['A0', 'A1', 'A2', 'A3'])
+  })
+
+  it('maps canonical answer indexes back to the displayed option positions', () => {
+    expect(toDisplayOptionIndex('q1', 2, optionOrders)).toBe(0)
+    expect(toDisplayOptionIndex('q1', 0, optionOrders)).toBe(1)
+    expect(toDisplayOptionIndex('q1', null, optionOrders)).toBeNull()
+    expect(mapCanonicalAnswersToDisplay([
+      { question_id: 'q1', selected_option: 2 },
+      { question_id: 'q2', selected_option: 0 },
+    ], optionOrders)).toEqual({ q1: 0, q2: 2 })
+  })
+
+  it('maps both selected and correct answers for review display', () => {
+    expect(mapReviewOptionsToDisplay([{
+      question_id: 'q1',
+      selected_option: 2,
+      correct_option: 1,
+      is_correct: false,
+      explanation: 'Test explanation',
+    }], optionOrders)).toEqual([{
+      question_id: 'q1',
+      selected_option: 0,
+      correct_option: 3,
+      is_correct: false,
+      explanation: 'Test explanation',
+    }])
+  })
+
+  it('falls back to canonical ordering for missing or malformed maps', () => {
+    const questions = [{ id: 'q1', options: ['A', 'B', 'C', 'D'] }]
+    expect(orderQuestionOptions(questions, null)).toEqual(questions)
+    expect(orderQuestionOptions(questions, { q1: [0, 0, 2, 3] })).toEqual(questions)
+    expect(toDisplayOptionIndex('q1', 2, { q1: [0, 0, 2, 3] })).toBe(2)
   })
 })
