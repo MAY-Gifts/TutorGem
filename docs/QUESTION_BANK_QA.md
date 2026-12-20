@@ -149,3 +149,35 @@ The additional 100 items extend coverage across chemical combination and stoichi
 | Biology | Passed with five duplicate replacements | In progress |
 | Chemistry | 200 questions; structural checks passed; 48 hard; answer positions balanced | Subject-expert review pending |
 | Remaining 22 JAMB subjects | Baseline integrity check passed | Not yet audited |
+
+## CBT reliability — implementation and verification
+
+### Implemented
+
+- Student answers autosave through the authenticated `save-exam-progress` Edge Function.
+- The server validates attempt ownership, active status, exam membership, and option values before writing answers.
+- Autosave retries transient failures and serializes overlapping saves to avoid older answers overwriting newer ones.
+- Interrupted attempts restore their saved answers and calculate remaining time from the original server-side start timestamp.
+- A partial unique index allows only one `in_progress` attempt per student, including across tabs and devices.
+- If a concurrent start is rejected by that index, the client reloads the existing attempt instead of creating another.
+- Final grading is guarded against duplicate finalization.
+- If a student returns after the deadline, the grader ignores new client-supplied answers and marks only the last persisted answer sheet. The autosave endpoint does not prematurely close an expired attempt.
+
+### Live backend status
+
+- `save-exam-progress`: deployed, version 2.
+- `grade-exam-attempt`: deployed, version 6.
+- `exam_attempts_one_in_progress_per_user_uidx`: created and verified on the live database.
+- At the time of this check, the live database had no student exam attempts or answer rows. Therefore, the complete student journey has not yet been exercised against a real authenticated attempt.
+
+### Required end-to-end checks before release
+
+1. Start a practice exam as a student, answer several questions, wait for the saved indicator, and refresh.
+2. Confirm the same attempt resumes with the same answers and remaining time.
+3. Simulate a brief network interruption; confirm failed saves retry and later persist.
+4. Open a second tab and try to start another exam; confirm the existing attempt is restored and no second active attempt is created.
+5. Leave an attempt past its deadline; confirm the last saved answers are graded and late client changes are ignored.
+6. Submit an active attempt and verify score, correct-answer count, and answer review.
+7. Attempt duplicate submission and confirm the server rejects the second finalization.
+
+Do not mark CBT reliability fully verified until these checks pass with a real test-student account.
