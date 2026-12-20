@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, FileText, Flag, GraduationCap, ListChecks, ShieldCheck, X, XCircle } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { buildAnswerSheet, countAnsweredAnswers, getRemainingSeconds, getSaveableAnswers } from '../lib/exam-utils'
+import { buildAnswerSheet, countAnsweredAnswers, getRemainingSeconds, getSaveableAnswers, isCompleteAnswerSheet } from '../lib/exam-utils'
 
 type Exam = { id: string; title: string; exam_type: string; description: string | null; duration_minutes: number; total_questions: number; instructions: string | null }
 type Question = { id: string; question_text: string; options: string[]; topic: string | null; difficulty: string; question_image_url?: string | null; source_year?: number | null }
@@ -182,6 +182,11 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     if (saveTimerRef.current) { window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
     if (savePromiseRef.current) await savePromiseRef.current.catch(() => {})
     const answerSheet = buildAnswerSheet(questions, answers)
+    if (!isCompleteAnswerSheet(answerSheet, questions.map(question => question.id))) {
+      onMessage('The answer sheet could not be validated. Your saved progress remains available.')
+      setSubmitting(false)
+      return
+    }
     const { data, error } = await client.functions.invoke('grade-exam-attempt', { body: { attempt_id: attemptId, answers: answerSheet } })
     if (error || data?.error) { onMessage(data?.error || error?.message || 'Could not grade this attempt. Your saved progress remains available.'); setSubmitting(false); return }
     setResult(data.result)
