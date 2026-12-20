@@ -19,16 +19,15 @@ export default function App() {
   const [email, setEmail] = useState('')
   const [fullName, setFullName] = useState('')
   const [password, setPassword] = useState('')
-  const [attemptStats, setAttemptStats] = useState({ questions: 0, average: 0, completed: 0 })
+  const [attemptStats, setAttemptStats] = useState({ questions: 0, average: 0, completed: 0, streak: 0, mastered: 0, today: 0 })
   const [examCounts, setExamCounts] = useState<Record<string, number>>({ JAMB: 0, WAEC: 0, NECO: 0 })
-  const [subjectRows, setSubjectRows] = useState<{ name: string; score: number | null; color: string }[]>([])
+  const [subjectRows, setSubjectRows] = useState<{ name: string; score: number; attempted: number; color: string }[]>([])
   const [authOpen, setAuthOpen] = useState(false)
   const [isSignUp, setIsSignUp] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
   const [active, setActive] = useState('Overview')
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
-  const [goal, setGoal] = useState(65)
   const greeting = useMemo(() => new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening', [])
   useEffect(() => {
     if (!supabase) return
@@ -51,17 +50,52 @@ export default function App() {
   }
   async function loadStudentData() {
     if (!supabase) return
-    const [{ data: attempts }, { data: examRows }, { data: subjectData }] = await Promise.all([
-      supabase.from('exam_attempts').select('total_questions, correct_answers, score, status').eq('user_id', (await supabase.auth.getUser()).data.user?.id ?? ''),
-      supabase.from('exams').select('exam_type').eq('is_published', true),
-      supabase.from('subjects').select('name').eq('is_active', true).order('sort_order')
+    const { data: userData } = await supabase.auth.getUser()
+    if (!userData.user) return
+    const [{ data: attempts }, { data: examRows }] = await Promise.all([
+      supabase.from('exam_attempts').select('id, total_questions, score, status, attempt_answers(selected_option, is_correct, answered_at, questions(topic, subjects(name)))').eq('user_id', userData.user.id),
+      supabase.from('exams').select('exam_type').eq('is_published', true)
     ])
-    const completed = (attempts ?? []).filter(row => row.status === 'submitted' || row.status === 'expired')
-    const questions = completed.reduce((sum, row) => sum + (row.total_questions || 0), 0)
+    const allAttempts = attempts ?? []
+    const completed = allAttempts.filter(row => row.status === 'submitted' || row.status === 'expired')
+    const answered = allAttempts.flatMap(row => (row.attempt_answers ?? []).filter(answer => answer.selected_option !== null))
+    const questions = answered.length
     const average = completed.length ? Math.round(completed.reduce((sum, row) => sum + Number(row.score || 0), 0) / completed.length) : 0
-    setAttemptStats({ questions, average, completed: completed.length })
+    const todayKey = (date: Date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
+    const today = todayKey(new Date())
+    const studyDays = new Set(answered.filter(answer => answer.answered_at).map(answer => todayKey(new Date(answer.answered_at!))))
+    const todayQuestions = answered.filter(answer => answer.answered_at && todayKey(new Date(answer.answered_at)) === today).length
+    let streak = 0
+    const cursor = new Date()
+    if (!studyDays.has(today)) cursor.setDate(cursor.getDate() - 1)
+    while (studyDays.has(todayKey(cursor))) {
+      streak += 1
+      cursor.setDate(cursor.getDate() - 1)
+    }
+    const subjectTotals = new Map<string, { attempted: number; correct: number }>()
+    const topicTotals = new Map<string, { attempted: number; correct: number }>()
+    for (const answer of answered) {
+      const question = Array.isArray(answer.questions) ? answer.questions[0] : answer.questions
+      const subject = question?.subjects
+      const subjectName = Array.isArray(subject) ? subject[0]?.name : subject?.name
+      if (subjectName) {
+        const total = subjectTotals.get(subjectName) ?? { attempted: 0, correct: 0 }
+        total.attempted += 1
+        if (answer.is_correct) total.correct += 1
+        subjectTotals.set(subjectName, total)
+      }
+      const topicName = question?.topic?.trim()
+      if (topicName) {
+        const total = topicTotals.get(topicName) ?? { attempted: 0, correct: 0 }
+        total.attempted += 1
+        if (answer.is_correct) total.correct += 1
+        topicTotals.set(topicName, total)
+      }
+    }
+    const mastered = [...topicTotals.values()].filter(topic => topic.attempted >= 5 && topic.correct / topic.attempted >= 0.8).length
+    setAttemptStats({ questions, average, completed: completed.length, streak, mastered, today: todayQuestions })
     setExamCounts((examRows ?? []).reduce((counts, row) => ({ ...counts, [row.exam_type]: (counts[row.exam_type] || 0) + 1 }), { JAMB: 0, WAEC: 0, NECO: 0 } as Record<string, number>))
-    setSubjectRows((subjectData ?? []).slice(0, 5).map((row, index) => ({ name: row.name, score: null, color: ['blue', 'purple', 'green', 'blue', 'purple'][index % 5] })))
+    setSubjectRows([...subjectTotals.entries()].sort((a, b) => b[1].attempted - a[1].attempted).slice(0, 5).map(([name, total], index) => ({ name, attempted: total.attempted, score: Math.round(total.correct / total.attempted * 100), color: ['blue', 'purple', 'green', 'blue', 'purple'][index % 5] })))
   }
   async function signIn(e: FormEvent) {
     e.preventDefault()
@@ -96,9 +130,9 @@ export default function App() {
         {active === 'Overview' ? <>
           <section className="welcome-row"><div><div className="eyebrow"><span/> YOUR LEARNING JOURNEY</div><h1>{greeting}, {profile?.full_name?.split(' ')[0] || 'Champion'}! <span>👋</span></h1><p>Every question you practise brings you one step closer to your goals.</p></div><button className="date-pill"><CalendarDays size={16}/> {new Intl.DateTimeFormat('en-NG', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date())}</button></section>
           <section className="hero"><div className="hero-copy"><div className="hero-tag"><Sparkles size={14}/> YOUR FUTURE STARTS HERE</div><h2>Prepare smarter.<br/><span>Achieve more.</span></h2><p>Build confidence, master your subjects and walk into every exam ready.</p><button className="hero-cta" onClick={() => setActive('Practice')}>Continue learning <ArrowRight size={17}/></button></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="book-stack"><div className="book book-a"/><div className="book book-b"/><div className="book book-c"/><div className="book-cap"><GraduationCap size={58}/></div></div><div className="float-star star-a">✦</div><div className="float-star star-b">✧</div><div className="float-note"><Target size={17}/> Dream big. Study smart.</div></div></section>
-          <section className="goal-stats"><article className="goal-card"><div className="card-heading"><div><span className="section-kicker">DAILY FOCUS</span><h3>Today's goal</h3></div><span className="goal-date">Keep going!</span></div><div className="goal-body"><div className="progress-ring" style={{'--progress': goal} as CSSProperties}><div><strong>{goal}%</strong><small>completed</small></div></div><div className="goal-text"><b>You're building a great habit!</b><p>Complete 20 practice questions today to keep your learning streak alive.</p><div className="goal-track"><span style={{width: goal + '%'}}/></div><small>{Math.round(goal * 20 / 100)} of 20 questions completed</small></div></div><button className="text-action" onClick={() => setGoal(Math.min(100, goal + 10))}>Update today's progress <ArrowRight size={15}/></button></article><div className="stats-grid">{statDefinitions.map((s, index) => { const values = [attemptStats.questions.toLocaleString(), '—', attemptStats.completed ? attemptStats.average + '%' : '—', '—']; return <article className="stat-card" key={s.label}><div className="stat-top"><span>{s.label}</span><div className="stat-icon"><s.icon size={18}/></div></div><strong>{values[index]}</strong><small>{s.trend}</small></article> })}</div></section>
+          <section className="goal-stats"><article className="goal-card"><div className="card-heading"><div><span className="section-kicker">DAILY FOCUS</span><h3>Today's goal</h3></div><span className="goal-date">20 questions</span></div><div className="goal-body"><div className="progress-ring" style={{'--progress': Math.min(100, Math.round(attemptStats.today / 20 * 100))} as CSSProperties}><div><strong>{Math.min(100, Math.round(attemptStats.today / 20 * 100))}%</strong><small>completed</small></div></div><div className="goal-text"><b>{attemptStats.today >= 20 ? 'Daily goal achieved. Excellent work!' : attemptStats.today > 0 ? 'You're making progress today!' : 'Your next study session starts here.'}</b><p>Your goal is 20 answered practice questions each day. Only saved answers count towards this total.</p><div className="goal-track"><span style={{width: Math.min(100, attemptStats.today / 20 * 100) + '%'}}/></div><small>{attemptStats.today} of 20 questions answered today</small></div></div></article><div className="stats-grid">{statDefinitions.map((s, index) => { const values = [attemptStats.questions.toLocaleString(), attemptStats.streak + (attemptStats.streak === 1 ? ' day' : ' days'), attemptStats.completed ? attemptStats.average + '%' : '—', String(attemptStats.mastered)]; return <article className="stat-card" key={s.label}><div className="stat-top"><span>{s.label}</span><div className="stat-icon"><s.icon size={18}/></div></div><strong>{values[index]}</strong><small>{s.trend}</small></article> })}</div></section>
           <section className="section-block"><div className="section-heading"><div><span className="section-kicker">CHOOSE YOUR PATH</span><h3>Explore examinations</h3><p>Focused preparation for the exams that shape your future.</p></div><button className="text-action" onClick={() => setActive('Exams')}>View all exams <ArrowRight size={15}/></button></div><div className="exam-grid">{exams.map(exam => <article className={`exam-card ${exam.color}`} key={exam.name}><div className="exam-top"><div className="exam-logo">{exam.mark}</div><span className="exam-arrow"><ArrowRight size={17}/></span></div><h4>{exam.name}</h4><p className="exam-full">{exam.full}</p><div className="exam-bottom"><span>{exam.detail} · {examCounts[exam.name] || 0} available</span><span>{exam.subjects}</span></div><button className="exam-hit" onClick={() => setActive('Exams')} aria-label={`Explore ${exam.name}`}/></article>)}</div></section>
-          <section className="lower-grid"><article className="panel performance"><div className="panel-heading"><div><span className="section-kicker">YOUR GROWTH</span><h3>Subject performance</h3></div><button className="dots">•••</button></div>{subjectRows.length ? subjectRows.map(s => <div className="subject-row" key={s.name}><div className="subject-meta"><b>{s.name}</b><strong>Available for study</strong></div><div className="subject-track"><span className={s.color} style={{width:'100%'}}/></div></div>) : <p className="data-empty">Your active subjects will appear here once added to the TutorGem library.</p>}</article><article className="panel tip-panel"><div className="tip-icon"><Brain size={21}/></div><span className="section-kicker">GEM OF THE DAY</span><h3>Learn a little.<br/>Every single day.</h3><p>Consistency beats cramming. A focused 30-minute study session today can make tomorrow's revision much easier.</p><button className="text-action" onClick={() => setActive('Practice')}>Put it into practice <ArrowRight size={15}/></button></article></section>
+          <section className="lower-grid"><article className="panel performance"><div className="panel-heading"><div><span className="section-kicker">YOUR GROWTH</span><h3>Subject performance</h3></div><button className="dots" onClick={() => setActive('My Progress')} aria-label="View full progress">•••</button></div>{subjectRows.length ? subjectRows.map(s => <div className="subject-row" key={s.name}><div className="subject-meta"><b>{s.name}</b><strong>{s.score}% accuracy · {s.attempted} answered</strong></div><div className="subject-track"><span className={s.color} style={{width: s.score + '%'}}/></div></div>) : <p className="data-empty">Answer practice questions to see your subject accuracy here. Your results will appear automatically.</p>}</article><article className="panel tip-panel"><div className="tip-icon"><Brain size={21}/></div><span className="section-kicker">GEM OF THE DAY</span><h3>Learn a little.<br/>Every single day.</h3><p>Consistency beats cramming. A focused 30-minute study session today can make tomorrow's revision much easier.</p><button className="text-action" onClick={() => setActive('Practice')}>Put it into practice <ArrowRight size={15}/></button></article></section>
           <section className="section-block continue"><div className="section-heading"><div><span className="section-kicker">PICK UP WHERE YOU LEFT OFF</span><h3>Continue practising</h3></div><button className="text-action" onClick={() => setActive('Practice')}>Browse practice <ArrowRight size={15}/></button></div><div className="practice-row"><div className="practice-symbol"><BookOpen/></div><div className="practice-info"><b>Mathematics · Algebra</b><span>12 questions • Estimated 15 minutes</span></div><div className="practice-progress"><span>Last score</span><b>80%</b></div><button className="round-arrow" onClick={() => setActive('Practice')}><ArrowRight/></button></div></section>
         </> : (active === 'Exams' || active === 'Practice') && supabase ? <ExamExperience client={supabase} initialPractice={active === 'Practice'} onMessage={setNotice}/> : active === 'Saved Questions' && supabase ? <SavedQuestions client={supabase} onMessage={setNotice}/> : active === 'My Progress' && supabase ? <MyProgress client={supabase}/> : active === 'Admin Studio' && profile && ['admin', 'super_admin'].includes(profile.role || '') && supabase ? <AdminStudio client={supabase} onMessage={setNotice}/> : <section className="empty-section"><div className="empty-icon"><BookOpen size={30}/></div><span className="section-kicker">TUTORGEM LEARNING SPACE</span><h2>{active}</h2><p>This learning area is being connected to your examination library and student records.</p><button className="hero-cta" onClick={() => setActive('Overview')}>Back to overview <ArrowRight size={16}/></button></section>}
         <footer className="footer">© {new Date().getFullYear()} TutorGem <span>Made for the next generation of achievers.</span></footer>
