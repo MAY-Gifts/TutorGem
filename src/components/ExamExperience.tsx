@@ -176,7 +176,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   }, [answers, activeExam, attemptId, questions, result])
 
   useEffect(() => {
-    if (!activeExam || result) return
+    if (!activeExam || result || secondsLeft <= 0) return
     const timer = window.setInterval(() => setSecondsLeft(value => {
       if (value <= 1) { window.clearInterval(timer); submitRef.current(); return 0 }
       return value - 1
