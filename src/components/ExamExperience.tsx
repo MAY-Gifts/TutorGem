@@ -147,17 +147,9 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     setSaveState(Object.keys(restored).length ? 'saved' : 'idle')
     onMessage('Your unfinished examination has been restored. You can continue where you left off.')
 
-    if (remaining === 0) {
-      rememberPendingResult(attempt.id)
-      const { data, error: gradeError } = await client.functions.invoke('grade-exam-attempt', {
-        body: { attempt_id: attempt.id, answers: buildAnswerSheet(loaded, restored) }
-      })
-      if (!gradeError && data?.result) {
-        setResult(data.result); setReview(mapReviewOptionsToDisplay(data.review || [], (attempt.question_option_order || {}) as QuestionOptionOrder))
-      } else {
-        onMessage(data?.error || gradeError?.message || 'The expired examination could not be finalized.')
-      }
-    }
+    // If the restored attempt is already past its deadline, the absolute
+    // countdown effect submits it through the same locked submit path as a
+    // normal timer expiry. Avoid a second independent grading request here.
     } finally {
       setCheckingAttempt(false)
     }
