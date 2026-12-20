@@ -46,15 +46,13 @@ export default function Subjects({ client, onExploreExams }: Props) {
 
     const rows = (data || []) as SubjectRow[]
     const cards = await Promise.all(rows.map(async subject => {
-      const [{ count, error: questionError }, { data: links, error: examError }] = await Promise.all([
-        client.from('questions').select('id', { count: 'exact', head: true }).eq('subject_id', subject.id).eq('is_published', true),
-        client.from('exam_subjects').select('exam:exams!inner(exam_type,is_published)').eq('subject_id', subject.id).eq('exam.is_published', true)
-      ])
-      const examRows = examError ? [] : (links || [])
-      const types = [...new Set(examRows.map((row: any) => {
-        const exam = Array.isArray(row.exam) ? row.exam[0] : row.exam
-        return exam?.exam_type as string | undefined
-      }).filter((type): type is string => Boolean(type) && ['JAMB', 'WAEC', 'NECO'].includes(type as string)))]
+      const { data: questionRows, count, error: questionError } = await client
+        .from('questions')
+        .select('exam_type', { count: 'exact' })
+        .eq('subject_id', subject.id)
+        .eq('is_published', true)
+      const types = [...new Set((questionRows || []).map((row: { exam_type: string }) => row.exam_type)
+        .filter((type: string) => ['JAMB', 'WAEC', 'NECO'].includes(type)))]
       return { ...subject, questionCount: questionError ? null : (count || 0), examTypes: types }
     }))
     setSubjects(cards)
