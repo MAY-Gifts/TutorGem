@@ -227,3 +227,9 @@ Do not mark CBT reliability fully verified until these checks pass with a real t
 - The initial countdown is calculated from that server timestamp with the same elapsed-time rounding used during resume, rather than starting a fresh full-duration countdown after the insert request returns.
 - This prevents database/network response latency from giving a student extra time at the beginning of an examination.
 - The browser countdown remains a display/trigger; the database finalizer remains authoritative for the deadline and its documented 30-second submission grace.
+
+### Countdown boundary regression tests — 20 December 2026
+
+- Added explicit tests at one millisecond before, exactly at, and one millisecond after the configured deadline.
+- Added a fractional-minute duration test to verify conversion to whole seconds is consistent.
+- These tests protect the client countdown from accidentally granting an extra second or drifting at the exact deadline.
