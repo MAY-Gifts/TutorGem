@@ -254,3 +254,10 @@ Do not mark CBT reliability fully verified until these checks pass with a real t
 - Added utility tests for non-mutating shuffle, exact order restoration, malformed saved-order fallback, and independent sequences.
 - Live database test used an authenticated student-role simulation to create a 50-question attempt. The trigger stored 50 question IDs with 50 unique IDs. The test ran in a transaction and was rolled back.
 - Real multi-student browser verification remains outstanding. Different sequences are independently randomized; a coincidentally identical order is statistically possible, though very unlikely for a full paper.
+
+### Exam-attempt table privilege hardening — 20 December 2026
+
+- Auditing the new per-attempt question-order column exposed broader table grants than the student client requires.
+- Applied live migration `20261220193008`: anonymous access to `exam_attempts` is fully revoked; authenticated students retain only SELECT and INSERT; UPDATE, DELETE, and TRUNCATE are unavailable to authenticated students; `service_role` retains full backend access for grading and progress workflows.
+- Verified live privileges with `has_table_privilege`: anon has no SELECT/INSERT/UPDATE/DELETE/TRUNCATE; authenticated has SELECT and INSERT only; service_role retains backend privileges.
+- This also prevents students from altering their saved `question_order` or changing attempt status/results through direct table writes.
