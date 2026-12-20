@@ -12,7 +12,7 @@ values
 on conflict(slug) do nothing;
 with qdata(item_code,subject_name,exam_slug,topic,difficulty,question_text,options,correct_option,explanation) as (
 values
-('TG-JAMB-HAU-001','Hausa','jamb-hausa-practice-13','Nahawu: nau’o’in kalmomi','easy','Wanne ne daga cikin waɗannan suna ne a harshen Hausa?',jsonb_build_array('gudu','gida','yi','zuwa'),1,'“Gida” suna ne domin yana nufin wani wuri ko abu. “Gudu” na iya zama suna ko aikatau bisa mahallin magana, amma a nan “gida” shi ne amsa mafi dacewa.'),
+('TG-JAMB-HAU-001','Hausa','jamb-hausa-practice-13','Nahawu: nau’o’in kalmomi','easy','Wanne ne daga cikin waɗannan suna ne a harshen Hausa?',jsonb_build_array('kuma','gida','yi','zuwa'),1,'“Gida” suna ne domin yana nufin wani wuri ko abu. “Gudu” na iya zama suna ko aikatau bisa mahallin magana, amma a nan “gida” shi ne amsa mafi dacewa.'),
 ('TG-JAMB-HAU-002','Hausa','jamb-hausa-practice-13','Nahawu: aikatau','easy','Wanne kalma ce aikatau a cikin waɗannan?',jsonb_build_array('tebur','rubuta','kyau','suna'),1,'“Rubuta” aikatau ne domin yana nuna aikin da ake yi.'),
 ('TG-JAMB-HAU-003','Hausa','jamb-hausa-practice-13','Kalmomi: kishiyoyi','easy','Menene kishiyar kalmar “babba”?',jsonb_build_array('ƙarami','tsawo','fadi','mai ƙarfi'),0,'“Ƙarami” kishiyar “babba” ce wajen girma.'),
 ('TG-JAMB-HAU-004','Hausa','jamb-hausa-practice-13','Kalmomi: ma’ana','easy','Menene ma’anar kalmar “ruwa” a Turanci?',jsonb_build_array('Fire','Water','Food','House'),1,'Kalmar Hausa “ruwa” tana nufin “water” a Turanci.'),
