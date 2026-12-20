@@ -22,12 +22,17 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   const [current, setCurrent] = useState(0)
   const [secondsLeft, setSecondsLeft] = useState(0)
   const [submitting, setSubmitting] = useState(false)
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [confirmSubmit, setConfirmSubmit] = useState(false)
   const [result, setResult] = useState<{score:number;correct_answers:number;total_questions:number}|null>(null)
   const [review, setReview] = useState<Review[]>([])
   const [showReview, setShowReview] = useState(false)
   const [instructionsOpen, setInstructionsOpen] = useState<Exam | null>(null)
   const submitRef = useRef<() => void>(() => {})
+  const saveTimerRef = useRef<ReturnType<typeof window.setTimeout> | null>(null)
+  const savePromiseRef = useRef<Promise<void> | null>(null)
+  const saveSequenceRef = useRef(0)
+  const skipNextAutosaveRef = useRef(false)
 
   async function loadExams() {
     setLoading(true)
@@ -37,6 +42,60 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     setLoading(false)
   }
   useEffect(() => { void loadExams() }, [])
+
+  async function restoreLatestAttempt() {
+    const { data: userData } = await client.auth.getUser()
+    if (!userData.user) return
+    const { data: attempt, error } = await client.from('exam_attempts')
+      .select('id,exam_id,started_at,total_questions,exam_title,exam_type')
+      .eq('user_id', userData.user.id).eq('status', 'in_progress')
+      .order('started_at', { ascending: false }).limit(1).maybeSingle()
+    if (error) { onMessage('Could not check for an unfinished examination.'); return }
+    if (!attempt?.exam_id) return
+
+    const [{ data: exam, error: examError }, { data: links, error: linksError }, { data: savedRows, error: answersError }] = await Promise.all([
+      client.from('exams').select('id,title,exam_type,description,duration_minutes,total_questions,instructions').eq('id', attempt.exam_id).maybeSingle(),
+      client.from('exam_questions').select('position, questions(id,question_text,options,topic,difficulty,question_image_url,source_year)').eq('exam_id', attempt.exam_id).order('position', { ascending: true }),
+      client.from('attempt_answers').select('question_id,selected_option').eq('attempt_id', attempt.id),
+    ])
+    if (examError || linksError || answersError || !exam) {
+      onMessage('Your unfinished examination could not be restored. Please contact support if this continues.')
+      return
+    }
+    const loaded = (links || []).map((row: any) => row.questions).filter(Boolean) as Question[]
+    if (!loaded.length || loaded.length !== attempt.total_questions) {
+      onMessage('This unfinished examination is missing questions and cannot be resumed safely.')
+      return
+    }
+    const restored: Record<string, number | null> = {}
+    ;(savedRows || []).forEach((row: any) => { restored[row.question_id] = row.selected_option })
+    const elapsed = Math.max(0, Math.floor((Date.now() - new Date(attempt.started_at).getTime()) / 1000))
+    const remaining = Math.max(0, exam.duration_minutes * 60 - elapsed)
+
+    skipNextAutosaveRef.current = true
+    setQuestions(loaded)
+    setActiveExam(exam as Exam)
+    setAttemptId(attempt.id)
+    setAnswers(restored)
+    setCurrent(0)
+    setSecondsLeft(remaining)
+    setResult(null); setReview([]); setShowReview(false)
+    setSaveState(Object.keys(restored).length ? 'saved' : 'idle')
+    onMessage('Your unfinished examination has been restored. You can continue where you left off.')
+
+    if (remaining === 0) {
+      const { data, error: gradeError } = await client.functions.invoke('grade-exam-attempt', {
+        body: { attempt_id: attempt.id, answers: loaded.map(q => ({ question_id: q.id, selected_option: restored[q.id] ?? null })) }
+      })
+      if (!gradeError && data?.result) {
+        setResult(data.result); setReview(data.review || [])
+      } else {
+        onMessage(data?.error || gradeError?.message || 'The expired examination could not be finalized.')
+      }
+    }
+  }
+
+  useEffect(() => { void restoreLatestAttempt() }, [])
 
   async function beginExam(exam: Exam) {
     setInstructionsOpen(null)
@@ -58,6 +117,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     setAnswers({})
     setCurrent(0)
     setSecondsLeft(exam.duration_minutes * 60)
+    setSaveState('idle')
     setResult(null); setReview([]); setShowReview(false)
     setSubmitting(false)
   }
@@ -65,15 +125,47 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   async function submitExam() {
     if (!activeExam || !attemptId || submitting || result) return
     setSubmitting(true)
+    if (saveTimerRef.current) { window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
+    if (savePromiseRef.current) await savePromiseRef.current.catch(() => {})
     const answerSheet = questions.map(q => ({ question_id: q.id, selected_option: answers[q.id] ?? null }))
     const { data, error } = await client.functions.invoke('grade-exam-attempt', { body: { attempt_id: attemptId, answers: answerSheet } })
-    if (error || data?.error) { onMessage(data?.error || error?.message || 'Could not grade this attempt.'); setSubmitting(false); return }
+    if (error || data?.error) { onMessage(data?.error || error?.message || 'Could not grade this attempt. Your saved progress remains available.'); setSubmitting(false); return }
     setResult(data.result)
     setReview(data.review || [])
     setConfirmSubmit(false)
+    setSaveState('saved')
     setSubmitting(false)
   }
   submitRef.current = () => { void submitExam() }
+
+  useEffect(() => {
+    if (!activeExam || !attemptId || result) return
+    if (skipNextAutosaveRef.current) { skipNextAutosaveRef.current = false; return }
+    const pending = questions.filter(q => answers[q.id] !== undefined)
+      .map(q => ({ question_id: q.id, selected_option: answers[q.id] ?? null }))
+    if (!pending.length) return
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
+    setSaveState('saving')
+    saveTimerRef.current = window.setTimeout(() => {
+      const sequence = ++saveSequenceRef.current
+      const task = (async () => {
+        const { data, error } = await client.functions.invoke('save-exam-progress', {
+          body: { attempt_id: attemptId, answers: pending }
+        })
+        if (sequence !== saveSequenceRef.current) return
+        if (error || data?.error) {
+          setSaveState('error')
+          onMessage(data?.error || error?.message || 'Answer autosave failed. Please check your connection.')
+        } else {
+          setSaveState('saved')
+        }
+      })()
+      savePromiseRef.current = task
+    }, 700)
+    return () => {
+      if (saveTimerRef.current) { window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
+    }
+  }, [answers, activeExam, attemptId, questions, result])
 
   useEffect(() => {
     if (!activeExam || result) return
@@ -85,6 +177,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   }, [activeExam, result])
 
   function leaveExam() {
+    if (saveTimerRef.current) { window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
     setActiveExam(null); setQuestions([]); setAttemptId(null); setResult(null); setReview([]); setShowReview(false); setConfirmSubmit(false)
     void loadExams()
   }
@@ -98,7 +191,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     const q = questions[current]
     const answered = Object.values(answers).filter(v => v !== null && v !== undefined).length
     return <section className="cbt-wrap">
-      <div className="cbt-topline"><button className="cbt-back" onClick={()=>setConfirmSubmit(true)}><ArrowLeft size={16}/> Exit exam</button><div className="cbt-exam-title"><b>{activeExam.title}</b><span>{activeExam.exam_type} · Practice examination</span></div><div className={secondsLeft < 300 ? 'cbt-timer urgent':'cbt-timer'}><Clock3 size={16}/>{formatTime(secondsLeft)}</div></div>
+      <div className="cbt-topline"><button className="cbt-back" onClick={()=>setConfirmSubmit(true)}><ArrowLeft size={16}/> Exit exam</button><div className="cbt-exam-title"><b>{activeExam.title}</b><span>{activeExam.exam_type} · Practice examination</span><small className={`cbt-save-status ${saveState}`}>{saveState === "saving" ? "Saving answers…" : saveState === "saved" ? "Answers saved" : saveState === "error" ? "Save failed — retrying on next answer" : "Autosave enabled"}</small></div><div className={secondsLeft < 300 ? 'cbt-timer urgent':'cbt-timer'}><Clock3 size={16}/>{formatTime(secondsLeft)}</div></div>
       <div className="cbt-progress"><span style={{width:`${((current+1)/questions.length)*100}%`}}/></div>
       <div className="cbt-layout"><div className="cbt-question-panel"><div className="cbt-question-meta"><span>QUESTION {current+1} OF {questions.length}</span><span className="difficulty">{q.difficulty || 'standard'}</span></div><h2>{q.question_text}</h2>{q.question_image_url&&<img className="cbt-question-image" src={q.question_image_url} alt="Question illustration"/>}<div className="cbt-options">{(q.options || []).map((option,index)=><button key={index} className={answers[q.id]===index?'cbt-option chosen':'cbt-option'} onClick={()=>setAnswers(old=>({...old,[q.id]:index}))}><span className="option-letter">{labels[index]}</span><span>{option}</span>{answers[q.id]===index&&<CheckCircle2 size={17}/>}</button>)}</div><div className="cbt-controls"><button className="cbt-secondary" disabled={current===0} onClick={()=>setCurrent(v=>v-1)}><ArrowLeft size={15}/> Previous</button><button className="hero-cta" onClick={()=>current===questions.length-1?setConfirmSubmit(true):setCurrent(v=>v+1)}>{current===questions.length-1?'Review & submit':'Next question'} <ArrowRight size={15}/></button></div></div><aside className="cbt-side"><div className="cbt-side-card"><h3>Question navigator</h3><p>Choose a number to jump to a question.</p><div className="question-numbers">{questions.map((item,i)=><button key={item.id} className={`question-number ${current===i?'current':''} ${answers[item.id]!==undefined&&answers[item.id]!==null?'answered':''}`} onClick={()=>setCurrent(i)}>{i+1}</button>)}</div><div className="navigator-legend"><span><i className="legend-current"/>Current</span><span><i className="legend-answered"/>Answered</span><span><i className="legend-empty"/>Unanswered</span></div><div className="navigator-count">{answered} of {questions.length} answered</div><button className="cbt-submit" onClick={()=>setConfirmSubmit(true)}><Flag size={15}/> Submit examination</button></div><div className="cbt-integrity"><ShieldCheck size={16}/><span>Your answers are marked securely when you submit.</span></div></aside></div>
       {confirmSubmit&&<div className="cbt-confirm-backdrop"><div className="cbt-confirm"><button className="cbt-confirm-close" onClick={()=>setConfirmSubmit(false)}><X/></button><h3>{answered===questions.length?'Ready to submit?':'Finish your examination?'}</h3><p>You have answered <b>{answered} of {questions.length}</b> questions. Unanswered questions will be marked incorrect.</p><div className="cbt-confirm-actions"><button className="cbt-secondary" onClick={()=>setConfirmSubmit(false)}>Continue exam</button><button className="hero-cta" disabled={submitting} onClick={()=>void submitExam()}>{submitting?'Submitting…':'Submit now'} <ArrowRight size={15}/></button></div></div></div>}
