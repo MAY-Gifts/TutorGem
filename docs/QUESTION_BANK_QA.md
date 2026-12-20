@@ -171,6 +171,7 @@ The additional 100 items extend coverage across chemical combination and stoichi
 - `finalize_exam_attempt`: live database function; missing-attempt path and execute privileges verified.
 - `exam_attempts_one_in_progress_per_user_uidx`: created and verified on the live database.
 - At the time of this check, the live database had no student exam attempts or answer rows. Therefore, the complete student journey has not yet been exercised against a real authenticated attempt.
+- Transactional database tests were run inside rolled-back transactions: a 50-question normal submission with all correct answers returned 50/50 (100%); an expired attempt with only one correct saved answer returned 1/50 (2%) even when the test request supplied a fully correct late answer sheet. This confirms the expired path uses persisted answers and does not accept late changes. Test rows were rolled back and verified absent.
 
 ### Required end-to-end checks before release
 
