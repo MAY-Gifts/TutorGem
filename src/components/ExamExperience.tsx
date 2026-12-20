@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, FileText, Flag, GraduationCap, ListChecks, ShieldCheck, X, XCircle } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { buildAnswerSheet, countAnsweredAnswers, getRemainingSeconds, getSaveableAnswers, getSafeQuestionIndex, isCompleteAnswerSheet } from '../lib/exam-utils'
+import { buildAnswerSheet, countAnsweredAnswers, getRemainingSeconds, getSaveableAnswers, getSafeQuestionIndex, isCompleteAnswerSheet, orderQuestionsByIds } from '../lib/exam-utils'
 
 type Exam = { id: string; title: string; exam_type: string; description: string | null; duration_minutes: number; total_questions: number; instructions: string | null }
 type Question = { id: string; question_text: string; options: string[]; topic: string | null; difficulty: string; question_image_url?: string | null; source_year?: number | null }
@@ -61,7 +61,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     const { data: userData } = await client.auth.getUser()
     if (!userData.user) return
     const { data: attempt, error } = await client.from('exam_attempts')
-      .select('id,exam_id,started_at,total_questions,exam_title,exam_type,current_question_index')
+      .select('id,exam_id,started_at,total_questions,exam_title,exam_type,current_question_index,question_order')
       .eq('user_id', userData.user.id).eq('status', 'in_progress')
       .order('started_at', { ascending: false }).limit(1).maybeSingle()
     if (error) { onMessage('Could not check for an unfinished examination.'); return }
@@ -71,7 +71,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
       const pendingResultAttemptId = getPendingResult()
       if (!pendingResultAttemptId) return
       const { data: completed, error: completedError } = await client.from('exam_attempts')
-        .select('id,exam_id,total_questions,duration_seconds')
+        .select('id,exam_id,total_questions,duration_seconds,question_order')
         .eq('id', pendingResultAttemptId)
         .eq('user_id', userData.user.id)
         .in('status', ['submitted', 'expired'])
@@ -84,7 +84,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
         client.from('exam_questions').select('position, questions(id,question_text,options,topic,difficulty,question_image_url,source_year)').eq('exam_id', completed.exam_id).order('position', { ascending: true }),
       ])
       if (completedExamError || completedLinksError || !completedExam) return
-      const completedQuestions = (completedLinks || []).map((row: any) => row.questions).filter(Boolean) as Question[]
+      const completedQuestions = orderQuestionsByIds((completedLinks || []).map((row: any) => row.questions).filter(Boolean) as Question[], completed.question_order)
       if (!completedQuestions.length || completedQuestions.length !== completed.total_questions) return
 
       const { data: restoredResult, error: resultError } = await client.functions.invoke('grade-exam-attempt', {
@@ -117,7 +117,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
       onMessage('Your unfinished examination could not be restored. Please contact support if this continues.')
       return
     }
-    const loaded = (links || []).map((row: any) => row.questions).filter(Boolean) as Question[]
+    const loaded = orderQuestionsByIds((links || []).map((row: any) => row.questions).filter(Boolean) as Question[], attempt.question_order)
     if (!loaded.length || loaded.length !== attempt.total_questions) {
       onMessage('This unfinished examination is missing questions and cannot be resumed safely.')
       return
@@ -169,7 +169,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     const { data: attempt, error: attemptError } = await client.from('exam_attempts').insert({
       user_id: userData.user.id, exam_id: exam.id, exam_title: exam.title, exam_type: exam.exam_type,
       total_questions: loaded.length, status: 'in_progress', score: 0, correct_answers: 0
-    }).select('id,started_at').single()
+    }).select('id,started_at,question_order').single()
     if (attemptError || !attempt) {
       setSubmitting(false)
       if (attemptError?.code === '23505') {
@@ -182,7 +182,8 @@ export default function ExamExperience({ client, initialPractice = false, onMess
       return
     }
     submitLockRef.current = false
-    setQuestions(loaded)
+    const attemptQuestions = orderQuestionsByIds(loaded, attempt.question_order)
+    setQuestions(attemptQuestions)
     setActiveExam(exam)
     setAttemptId(attempt.id)
     setAnswers({})
