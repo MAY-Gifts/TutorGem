@@ -56,9 +56,11 @@ Deno.serve(async (req: Request) => {
       if (!ids.length) return reply({ error: "Add at least one question before publishing this exam." }, 400);
       const { data: keys, error: keysError } = await admin.schema("private").from("question_answer_keys").select("question_id").in("question_id", ids);
       if (keysError || (keys || []).length !== ids.length) return reply({ error: "Every exam question must have a private answer key before publication." }, 409);
-      const { data: wrongType, error: typeError } = await admin.from("questions").select("id").in("id", ids).neq("exam_type", exam.exam_type).limit(1);
-      if (typeError) return reply({ error: "Could not validate question categories." }, 500);
-      if (wrongType?.length) return reply({ error: "All questions must match the exam category." }, 400);
+      const { data: linkedQuestions, error: questionCheckError } = await admin.from("questions")
+        .select("id,exam_type,is_published").in("id", ids);
+      if (questionCheckError || (linkedQuestions || []).length !== ids.length) return reply({ error: "Could not validate all linked questions." }, 500);
+      if ((linkedQuestions || []).some((question) => !question.is_published)) return reply({ error: "All linked questions must be published in the question bank." }, 400);
+      if ((linkedQuestions || []).some((question) => question.exam_type !== exam.exam_type)) return reply({ error: "All questions must match the exam category." }, 400);
       const { error: publishError } = await admin.from("exams").update({ is_published: true, total_questions: ids.length }).eq("id", examId);
       if (publishError) return reply({ error: publishError.message }, 400);
     } else {
