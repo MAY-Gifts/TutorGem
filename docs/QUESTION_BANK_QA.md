@@ -243,3 +243,14 @@ Do not mark CBT reliability fully verified until these checks pass with a real t
 - Both verification transactions were rolled back; no synthetic attempts or publication changes were retained.
 - Live migration version: `20261220192507`; matching migration file is committed in `supabase/migrations/`.
 - Browser-level result recovery still requires a real authenticated student journey.
+
+### Per-attempt randomized question order — 20 December 2026
+
+- Every newly created exam attempt now receives its own server-generated randomized question sequence.
+- A database trigger shuffles the linked question IDs with PostgreSQL `ORDER BY random()` at attempt creation and stores the complete sequence in `exam_attempts.question_order`. The trigger verifies that the linked question count matches the attempt's declared total before allowing the attempt to start.
+- The sequence is generated independently for each attempt, not once per exam paper. Four students starting the same exam therefore receive separately generated orders.
+- The CBT loads questions in the saved sequence. The sequence is restored for active attempts after refresh and for completed-result recovery; older attempts without a saved sequence fall back to the original published order.
+- Answer storage and grading remain keyed by question UUID, not by displayed position. This means shuffling cannot attach a response to the wrong question or answer key.
+- Added utility tests for non-mutating shuffle, exact order restoration, malformed saved-order fallback, and independent sequences.
+- Live database test used an authenticated student-role simulation to create a 50-question attempt. The trigger stored 50 question IDs with 50 unique IDs. The test ran in a transaction and was rolled back.
+- Real multi-student browser verification remains outstanding. Different sequences are independently randomized; a coincidentally identical order is statistically possible, though very unlikely for a full paper.
