@@ -159,7 +159,7 @@ The additional 100 items extend coverage across chemical combination and stoichi
 - Autosave and finalization lock the same examination-attempt row in short database transactions. This prevents a late autosave that began before submission from overwriting the graded answer sheet after submission.
 - Autosave retries transient failures and serializes overlapping saves to avoid older answers overwriting newer ones.
 - CBT answer-sheet construction, partial autosave selection, answered-question counting, remaining-time restoration, and answer-sheet validation are extracted into pure helpers with automated Vitest regression coverage.
-- Interrupted attempts restore their saved answers and calculate remaining time from the original server-side start timestamp.
+- Interrupted attempts restore their saved answers, original remaining time, and the last visited question position from the database.
 - A partial unique index allows only one `in_progress` attempt per student, including across tabs and devices.
 - If a concurrent start is rejected by that index, the client reloads the existing attempt instead of creating another.
 - Final grading runs inside a database transaction and locks the attempt row, preventing two concurrent submissions from racing or changing the marked answer sheet.
@@ -169,13 +169,14 @@ The additional 100 items extend coverage across chemical combination and stoichi
 
 ### Live backend status
 
-- `save-exam-progress`: deployed, version 3; writes through the serialized `save_exam_progress` database function.
+- `save-exam-progress`: deployed, version 4; writes answers and the current question position through the serialized `save_exam_progress` database function.
 - `grade-exam-attempt`: deployed, version 7; delegates finalization to the atomic database function.
 - `finalize_exam_attempt`: live database function; missing-attempt path and execute privileges verified.
 - `exam_attempts_one_in_progress_per_user_uidx`: created and verified on the live database.
 - At the time of this check, the live database had no student exam attempts or answer rows. Therefore, the complete student journey has not yet been exercised against a real authenticated attempt.
 - Transactional database tests were run inside rolled-back transactions: a 50-question normal submission with all correct answers returned 50/50 (100%); an expired attempt with only one correct saved answer returned 1/50 (2%) even when the test request supplied a fully correct late answer sheet; and a retry after finalization returned the original 100% result without regrading. This confirms late answers are ignored and committed results are idempotently recoverable. Test rows were rolled back and verified absent.
 - Autosave database tests confirmed a valid two-answer save persists both rows; an autosave attempted after finalization returns HTTP-style status 409 from the database function. All test attempts and answer rows were run in rolled-back transactions.
+- A rolled-back resume-position test saved question index 7 through the database function and verified that the attempt row retained index 7. The CBT clamps restored indexes to the current question-list bounds.
 
 ### Automated regression coverage
 
