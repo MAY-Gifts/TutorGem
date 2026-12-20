@@ -181,6 +181,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
       onMessage(attemptError?.message || 'Could not start this examination.')
       return
     }
+    submitLockRef.current = false
     setQuestions(loaded)
     setActiveExam(exam)
     setAttemptId(attempt.id)
@@ -272,6 +273,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   }, [activeExam, result])
 
   function leaveExam() {
+    submitLockRef.current = false
     clearPendingResult()
     if (saveTimerRef.current) { window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
     setActiveExam(null); setQuestions([]); setAttemptId(null); setResult(null); setReview([]); setShowReview(false); setConfirmSubmit(false)
