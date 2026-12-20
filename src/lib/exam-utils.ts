@@ -85,3 +85,61 @@ export function orderQuestionsByIds<T extends { id: string }>(
   if (ordered.some(question => !question) || new Set(questionOrder).size !== questions.length) return questions
   return ordered as T[]
 }
+
+export type QuestionOptionOrder = Record<string, number[]>
+
+function isValidOptionOrder(order: unknown, optionCount: number): order is number[] {
+  if (!Array.isArray(order) || order.length !== optionCount) return false
+  return order.every((value, index) =>
+    Number.isInteger(value) && value >= 0 && value < optionCount && order.indexOf(value) === index
+  )
+}
+
+export function orderQuestionOptions<T extends { id: string; options: string[] }>(
+  questions: T[],
+  optionOrders: QuestionOptionOrder | null | undefined,
+): T[] {
+  return questions.map(question => {
+    const order = optionOrders?.[question.id]
+    if (!isValidOptionOrder(order, question.options.length)) return question
+    return { ...question, options: order.map(index => question.options[index]) }
+  })
+}
+
+export function toDisplayOptionIndex(
+  questionId: string,
+  canonicalIndex: number | null,
+  optionOrders: QuestionOptionOrder | null | undefined,
+): number | null {
+  if (canonicalIndex === null) return null
+  const order = optionOrders?.[questionId]
+  if (!isValidOptionOrder(order, 4)) return canonicalIndex
+  const displayIndex = order.indexOf(canonicalIndex)
+  return displayIndex >= 0 ? displayIndex : canonicalIndex
+}
+
+export function mapCanonicalAnswersToDisplay(
+  rows: Array<{ question_id: string; selected_option: number | null }>,
+  optionOrders: QuestionOptionOrder | null | undefined,
+): Record<string, number | null> {
+  const answers: Record<string, number | null> = {}
+  for (const row of rows) {
+    answers[row.question_id] = toDisplayOptionIndex(row.question_id, row.selected_option, optionOrders)
+  }
+  return answers
+}
+
+export function mapReviewOptionsToDisplay<T extends {
+  question_id: string
+  selected_option: number | null
+  correct_option: number
+}>(
+  rows: T[],
+  optionOrders: QuestionOptionOrder | null | undefined,
+): T[] {
+  return rows.map(row => ({
+    ...row,
+    selected_option: toDisplayOptionIndex(row.question_id, row.selected_option, optionOrders),
+    correct_option: toDisplayOptionIndex(row.question_id, row.correct_option, optionOrders) ?? row.correct_option,
+  }))
+}
