@@ -208,3 +208,7 @@ Do not mark CBT reliability fully verified until these checks pass with a real t
 - The latest submission-lock and timer regression commits passed GitHub Actions build-and-test checks. The latest timer-effect refactor is awaiting its own CI run.
 - These automated checks do not replace the required real authenticated student browser journey below.
 
+- Autosave now retries both returned Supabase errors and thrown network exceptions, with bounded retries and a visible failure state rather than leaving the UI stuck in “Saving answers…”.
+- Each new answer/navigation change immediately invalidates older save-status responses. Saves remain serialized, so an older in-flight request finishes before the newest answer snapshot is sent; a stale response cannot incorrectly show the latest work as saved.
+- CI for these latest autosave hardening changes is pending at the time of this update.
+
