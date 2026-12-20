@@ -36,6 +36,15 @@ export function getRemainingSeconds(
   return Math.max(0, duration - elapsed)
 }
 
+export function getRemainingSecondsUntil(
+  deadlineAt: string | number | Date,
+  now = Date.now(),
+): number {
+  const deadline = deadlineAt instanceof Date ? deadlineAt.getTime() : new Date(deadlineAt).getTime()
+  if (!Number.isFinite(deadline) || !Number.isFinite(now)) return 0
+  return Math.max(0, Math.ceil((deadline - now) / 1000))
+}
+
 export function isCompleteAnswerSheet(
   answers: ExamAnswer[],
   expectedQuestionIds: string[],
