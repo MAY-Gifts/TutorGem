@@ -70,14 +70,9 @@ Deno.serve(async (req: Request) => {
   const startedAt = new Date(attempt.started_at).getTime();
   const elapsed = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
   if (maxDuration > 0 && elapsed > maxDuration + 30) {
-    await admin.from("exam_attempts").update({
-      status: "expired",
-      submitted_at: new Date().toISOString(),
-      duration_seconds: maxDuration,
-      correct_answers: 0,
-      score: 0,
-    }).eq("id", attempt.id).eq("status", "in_progress");
-    return json({ error: "Time has expired. This examination can no longer be changed." }, 409);
+    // Leave the attempt recoverable. The grading function will finalize it
+    // from the last persisted answers without accepting late client changes.
+    return json({ error: "Time has expired. Your last saved answers will be marked." }, 409);
   }
 
   const { data: links, error: linksError } = await admin.from("exam_questions")
