@@ -198,8 +198,40 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     submitLockRef.current = true
     setSubmitting(true)
     try {
+      // Cancel the debounce and flush the latest local snapshot before grading.
+      // This matters most at timer expiry: late finalization intentionally ignores
+      // client answers and grades only what the server persisted before the deadline.
       if (saveTimerRef.current) { window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
-      if (savePromiseRef.current) await savePromiseRef.current.catch(() => {})
+      const saveSequence = ++saveSequenceRef.current
+      const pendingAnswers = getSaveableAnswers(questions, answers)
+      let progressFlushed = true
+      const previousSave = savePromiseRef.current
+      if (previousSave) await previousSave.catch(() => {})
+      for (let retry = 0; retry < 3; retry++) {
+        try {
+          const { data: saveData, error: saveError } = await client.functions.invoke('save-exam-progress', {
+            body: { attempt_id: attemptId, answers: pendingAnswers, current_question_index: current }
+          })
+          if (!saveError && !saveData?.error) {
+            if (saveSequence === saveSequenceRef.current) setSaveState('saved')
+            break
+          }
+          progressFlushed = false
+          if (retry === 2) {
+            const message = saveData?.error || saveError?.message || 'The latest answer changes could not be confirmed as saved.'
+            if (saveSequence === saveSequenceRef.current) setSaveState('error')
+            onMessage(message)
+          }
+        } catch (saveError) {
+          progressFlushed = false
+          if (retry === 2) {
+            if (saveSequence === saveSequenceRef.current) setSaveState('error')
+            onMessage(saveError instanceof Error ? saveError.message : 'The latest answer changes could not be confirmed as saved.')
+          }
+        }
+        if (retry < 2) await new Promise(resolve => window.setTimeout(resolve, 350 * (retry + 1)))
+      }
+
       const answerSheet = buildAnswerSheet(questions, answers)
       if (!isCompleteAnswerSheet(answerSheet, questions.map(question => question.id))) {
         onMessage('The answer sheet could not be validated. Your saved progress remains available.')
@@ -218,7 +250,12 @@ export default function ExamExperience({ client, initialPractice = false, onMess
       setResult(data.result)
       setReview(data.review || [])
       setConfirmSubmit(false)
-      setSaveState('saved')
+      setSaveState(progressFlushed ? 'saved' : 'error')
+      if (!progressFlushed && data.result.expired) {
+        onMessage('The connection prevented the latest changes from being saved. The server graded your last successfully saved answers.')
+      } else if (!progressFlushed) {
+        onMessage('Autosave could not be confirmed, but your submitted answer sheet was sent for grading.')
+      }
       setSubmitting(false)
     } catch (error) {
       onMessage(error instanceof Error ? error.message : 'Could not submit this examination. Your saved progress remains available.')
