@@ -16,7 +16,7 @@ Deno.serve(async (req: Request) => {
   if (body.action === "create_subject") {
     const name = typeof body.name === "string" ? body.name.trim() : "";
     if (!name || name.length > 100) return reply({ error: "Enter a subject name of 1–100 characters." }, 400);
-    const slug = name.toLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const slug = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     const { data, error } = await admin.from("subjects").insert({
       name, slug, description: typeof body.description === "string" ? body.description.trim() || null : null,
       is_active: true, sort_order: 0
