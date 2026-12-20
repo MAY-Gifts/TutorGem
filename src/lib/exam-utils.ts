@@ -53,3 +53,8 @@ export function isCompleteAnswerSheet(
   }
   return seen.size === expected.size
 }
+
+export function getSafeQuestionIndex(index: number | null | undefined, questionCount: number): number {
+  if (!Number.isFinite(index) || !Number.isFinite(questionCount) || questionCount <= 0) return 0
+  return Math.min(Math.max(0, Math.trunc(index as number)), Math.trunc(questionCount) - 1)
+}
