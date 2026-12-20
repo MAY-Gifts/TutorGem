@@ -28,8 +28,8 @@ export function getRemainingSeconds(
   durationMinutes: number,
   now = Date.now(),
 ): number {
-  const start = new Date(startedAt).getTime()
-  if (!Number.isFinite(start) || !Number.isFinite(now)) return 0
+  const start = startedAt instanceof Date ? startedAt.getTime() : new Date(startedAt).getTime()
+  if (!Number.isFinite(start) || !Number.isFinite(now) || !Number.isFinite(durationMinutes)) return 0
   const duration = Math.max(0, Math.floor(durationMinutes * 60))
   const elapsed = Math.max(0, Math.floor((now - start) / 1000))
   return Math.max(0, duration - elapsed)
