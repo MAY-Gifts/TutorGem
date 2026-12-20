@@ -3,6 +3,7 @@ import {
   buildAnswerSheet,
   countAnsweredAnswers,
   getRemainingSeconds,
+  getSafeQuestionIndex,
   getSaveableAnswers,
   isCompleteAnswerSheet,
 } from './exam-utils'
@@ -37,6 +38,14 @@ describe('CBT answer persistence helpers', () => {
   it('never returns negative time and fails closed for invalid timestamps', () => {
     expect(getRemainingSeconds('2026-12-20T11:00:00.000Z', 30, Date.parse('2026-12-20T12:00:00.000Z'))).toBe(0)
     expect(getRemainingSeconds('not-a-date', 30, Date.now())).toBe(0)
+  })
+
+  it('restores a safe question index and clamps stale positions', () => {
+    expect(getSafeQuestionIndex(7, 10)).toBe(7)
+    expect(getSafeQuestionIndex(99, 10)).toBe(9)
+    expect(getSafeQuestionIndex(-4, 10)).toBe(0)
+    expect(getSafeQuestionIndex(undefined, 10)).toBe(0)
+    expect(getSafeQuestionIndex(4, 0)).toBe(0)
   })
 
   it('accepts a full answer sheet with unanswered questions', () => {
