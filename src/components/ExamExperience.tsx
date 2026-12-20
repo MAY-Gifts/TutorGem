@@ -265,12 +265,17 @@ export default function ExamExperience({ client, initialPractice = false, onMess
 
   useEffect(() => {
     if (!activeExam || result || secondsLeft <= 0) return
-    const timer = window.setInterval(() => setSecondsLeft(value => {
-      if (value <= 1) { window.clearInterval(timer); submitRef.current(); return 0 }
-      return value - 1
-    }), 1000)
+    const timer = window.setInterval(() => {
+      if (secondsLeft <= 1) {
+        window.clearInterval(timer)
+        setSecondsLeft(0)
+        submitRef.current()
+        return
+      }
+      setSecondsLeft(value => Math.max(0, value - 1))
+    }, 1000)
     return () => window.clearInterval(timer)
-  }, [activeExam, result])
+  }, [activeExam, result, secondsLeft])
 
   function leaveExam() {
     submitLockRef.current = false
