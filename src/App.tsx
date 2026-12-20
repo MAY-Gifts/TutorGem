@@ -67,8 +67,7 @@ export default function App() {
     if (error) setNotice(error.message)
     else { setAuthOpen(false); setNotice('Welcome back!') }
   }
-  async function signUp(e: FormEvent) {
-    e.preventDefault()
+  async function signUp() {
     if (!supabase) { setNotice('Supabase is not configured yet. Add your project URL and anon key to the deployment environment.'); return }
     setLoading(true)
     const { error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: fullName.trim() } } })
