@@ -37,7 +37,7 @@ values
 ('TG-JAMB-ENG-027','Use of English','jamb-use-of-english-practice-02','Oral forms: diphthongs','medium','Which word contains the diphthong /eɪ/ as in “day”?','["time","boy","late","loud"]'::jsonb,2,'“Late” contains /eɪ/. “Time” contains /aɪ/, “boy” contains /ɔɪ/, and “loud” contains /aʊ/.'),
 ('TG-JAMB-ENG-028','Use of English','jamb-use-of-english-practice-02','Oral forms: consonant sounds','medium','Which word begins with the voiced dental fricative /ð/?','["thin","then","tin","den"]'::jsonb,1,'“Then” begins with /ð/, a voiced dental fricative. “Thin” begins with its voiceless counterpart /θ/.'),
 ('TG-JAMB-ENG-029','Use of English','jamb-use-of-english-practice-02','Oral forms: consonant clusters','medium','Which word begins with a three-consonant cluster?','["play","street","green","chair"]'::jsonb,1,'“Street” begins with /str/, a cluster of three consonant sounds.'),
-('TG-JAMB-ENG-030','Use of English','jamb-use-of-english-practice-02','Oral forms: rhymes','easy','Which word rhymes with “though”?','["through","cough","rough","plough"]'::jsonb,0,'“Though” and “through” do not rhyme in standard pronunciation: though /ðəʊ/ and through /θruː/. Correction: the correct rhyme is “go”, but it is not among the options. This item is intentionally excluded from publication pending editorial correction.'::jsonb,0,'Editorial hold: this draft item contains no valid correct option and must not be published.'),
+('TG-JAMB-ENG-030','Use of English','jamb-use-of-english-practice-02','Oral forms: rhymes','easy','Which word rhymes with “though”?','["go","through","cough","plough"]'::jsonb,0,'“Though” and “go” share the vowel sound /əʊ/ and rhyme in standard pronunciation.'),
 ('TG-JAMB-ENG-031','Use of English','jamb-use-of-english-practice-02','Oral forms: rhymes','easy','Which word rhymes with “light”?','["lit","late","flight","let"]'::jsonb,2,'“Flight” rhymes with “light”; both contain the diphthong /aɪ/ followed by /t/.'),
 ('TG-JAMB-ENG-032','Use of English','jamb-use-of-english-practice-02','Oral forms: word stress','medium','Which syllable is stressed in the noun “PHOtograph”?','["First syllable","Second syllable","Third syllable","All syllables equally"]'::jsonb,0,'The noun “photograph” is stressed on the first syllable: /ˈfəʊtəɡrɑːf/.'),
 ('TG-JAMB-ENG-033','Use of English','jamb-use-of-english-practice-02','Oral forms: word stress','medium','Which word has the stress on its second syllable?','["TAble","HAPpy","beGIN","DOCtor"]'::jsonb,2,'“Begin” is stressed on the second syllable: /bɪˈɡɪn/. The other words are stressed on their first syllables.'),
@@ -74,11 +74,8 @@ values
 ('TG-JAMB-BIO-018','Biology','jamb-biology-practice-02','Plant physiology: transpiration','medium','Which environmental condition is most likely to increase the rate of transpiration, if other factors remain constant?','["High humidity","Still air","High air movement","Low temperature"]'::jsonb,2,'Moving air removes the moist boundary layer around leaves, maintaining a steep water-vapour gradient and increasing transpiration.'),
 ('TG-JAMB-BIO-019','Biology','jamb-biology-practice-02','Ecology: population relationships','medium','A tick feeding on the blood of a dog is an example of','["mutualism","parasitism","commensalism","saprophytism"]'::jsonb,1,'The tick benefits by obtaining food while the dog is harmed; this is parasitism.'),
 ('TG-JAMB-BIO-020','Biology','jamb-biology-practice-02','Classification: vertebrates','easy','Which feature is characteristic of mammals?','["Feathers","Moist skin with scales","Mammary glands that produce milk","Gills throughout adult life"]'::jsonb,2,'Mammals possess mammary glands that produce milk to nourish their young.'),
--- The deliberately held item is excluded from publication by using a separate item code and not included in qdata.
-('TG-JAMB-ENG-041','Use of English','jamb-use-of-english-practice-02','Editorial hold','easy','HOLD — this question is not for publication.','["A","B","C","D"]'::jsonb,0,'Editorial hold.')
-),
 valid_qdata as (
- select * from qdata where item_code <> 'TG-JAMB-ENG-030'
+ select * from qdata
 ),
 inserted as (
  insert into public.questions(subject_id,exam_type,topic,question_text,options,difficulty,source_year,is_published,created_by)
@@ -117,9 +114,9 @@ select count(*) as inserted_answer_keys from keyed;
 insert into public.exam_questions(exam_id,question_id,position)
 select e.id,p.question_id,row_number() over(partition by e.id order by p.item_code)::integer
 from private.question_provenance p join public.exams e on e.slug=p.exam_slug
-where p.item_code between 'TG-JAMB-ENG-011' and 'TG-JAMB-ENG-040'
+where (p.item_code between 'TG-JAMB-ENG-011' and 'TG-JAMB-ENG-040'
    or p.item_code between 'TG-JAMB-MTH-011' and 'TG-JAMB-MTH-020'
-   or p.item_code between 'TG-JAMB-BIO-011' and 'TG-JAMB-BIO-020'
+   or p.item_code between 'TG-JAMB-BIO-011' and 'TG-JAMB-BIO-020')
 and not exists(select 1 from public.exam_questions x where x.exam_id=e.id and x.question_id=p.question_id);
 
 update public.exams e
