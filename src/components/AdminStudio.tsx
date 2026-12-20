@@ -1,0 +1,112 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { BookOpen, Plus, RefreshCw, Send, ShieldCheck, Layers3, FileQuestion, Eye, EyeOff } from 'lucide-react'
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+type Subject = { id: string; name: string; is_active: boolean }
+type Exam = { id: string; title: string; exam_type: string; duration_minutes: number; total_questions: number; is_published: boolean }
+type Props = { client: SupabaseClient; onMessage: (message: string) => void }
+
+const categories = ['JAMB', 'WAEC', 'NECO', 'POST_UTME', 'GENERAL']
+const emptyQuestion = { subject_id: '', exam_id: '', exam_type: 'JAMB', topic: '', question_text: '', options: ['', '', '', ''], correct_option: '0', explanation: '', difficulty: 'medium', source_year: '' }
+
+export default function AdminStudio({ client, onMessage }: Props) {
+  const [subjects, setSubjects] = useState<Subject[]>([])
+  const [exams, setExams] = useState<Exam[]>([])
+  const [tab, setTab] = useState<'subjects' | 'exams' | 'questions'>('subjects')
+  const [subjectName, setSubjectName] = useState('')
+  const [subjectDescription, setSubjectDescription] = useState('')
+  const [exam, setExam] = useState({ title: '', exam_type: 'JAMB', duration_minutes: '120', description: '', instructions: '' })
+  const [question, setQuestion] = useState(emptyQuestion)
+  const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(true)
+
+  async function refresh() {
+    setLoading(true)
+    const [{ data: subjectRows, error: subjectError }, { data: examRows, error: examError }] = await Promise.all([
+      client.from('subjects').select('id,name,is_active').order('sort_order').order('name'),
+      client.from('exams').select('id,title,exam_type,duration_minutes,total_questions,is_published').order('created_at', { ascending: false })
+    ])
+    if (subjectError || examError) onMessage(subjectError?.message || examError?.message || 'Could not load content.')
+    setSubjects(subjectRows || [])
+    setExams(examRows || [])
+    setLoading(false)
+  }
+  useEffect(() => { void refresh() }, [])
+
+  async function invoke(payload: Record<string, unknown>) {
+    const { data, error } = await client.functions.invoke('admin-content', { body: payload })
+    if (error) throw new Error(error.message)
+    if (data?.error) throw new Error(data.error)
+    return data
+  }
+  async function createSubject(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await invoke({ action: 'create_subject', name: subjectName, description: subjectDescription })
+      setSubjectName(''); setSubjectDescription('')
+      onMessage('Subject created successfully.')
+      await refresh()
+    } catch (error) { onMessage(error instanceof Error ? error.message : 'Could not create subject.') }
+    setBusy(false)
+  }
+  async function createExam(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await invoke({ action: 'create_exam', ...exam, duration_minutes: Number(exam.duration_minutes) })
+      setExam({ title: '', exam_type: 'JAMB', duration_minutes: '120', description: '', instructions: '' })
+      onMessage('Exam created as a draft. Add questions before publishing.')
+      await refresh()
+    } catch (error) { onMessage(error instanceof Error ? error.message : 'Could not create exam.') }
+    setBusy(false)
+  }
+  async function createQuestion(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await invoke({ ...question, action: 'create_question', correct_option: Number(question.correct_option), source_year: question.source_year ? Number(question.source_year) : null })
+      setQuestion({ ...emptyQuestion, exam_type: question.exam_type, subject_id: question.subject_id })
+      onMessage('Question saved and securely linked to its answer key.')
+      await refresh()
+    } catch (error) { onMessage(error instanceof Error ? error.message : 'Could not save question.') }
+    setBusy(false)
+  }
+  async function togglePublish(item: Exam) {
+    setBusy(true)
+    try {
+      await invoke({ action: 'set_exam_published', exam_id: item.id, is_published: !item.is_published })
+      onMessage(item.is_published ? 'Exam moved back to draft.' : 'Exam published and now available to students.')
+      await refresh()
+    } catch (error) { onMessage(error instanceof Error ? error.message : 'Could not update exam.') }
+    setBusy(false)
+  }
+
+  return <section className="admin-studio">
+    <div className="admin-heading"><div><span className="section-kicker">CONTENT MANAGEMENT</span><h2>Admin Studio</h2><p>Create your learning library and manage examination content.</p></div><div className="admin-secure"><ShieldCheck size={17}/> Super Admin</div></div>
+    <div className="admin-summary">
+      <div><span><BookOpen size={17}/></span><small>Subjects</small><b>{subjects.length}</b></div>
+      <div><span><Layers3 size={17}/></span><small>Exams</small><b>{exams.length}</b></div>
+      <div><span><FileQuestion size={17}/></span><small>Published exams</small><b>{exams.filter(x => x.is_published).length}</b></div>
+    </div>
+    <div className="admin-tabs">
+      <button className={tab === 'subjects' ? 'active' : ''} onClick={() => setTab('subjects')}>Subjects</button>
+      <button className={tab === 'exams' ? 'active' : ''} onClick={() => setTab('exams')}>Exams</button>
+      <button className={tab === 'questions' ? 'active' : ''} onClick={() => setTab('questions')}>Question bank</button>
+      <button className="admin-refresh" onClick={refresh} title="Refresh"><RefreshCw size={15}/></button>
+    </div>
+    {tab === 'subjects' && <div className="admin-columns">
+      <form className="admin-form" onSubmit={createSubject}><h3><Plus size={17}/> Add a subject</h3><label>Subject name<input required value={subjectName} onChange={e => setSubjectName(e.target.value)} placeholder="e.g. Mathematics"/></label><label>Description<textarea value={subjectDescription} onChange={e => setSubjectDescription(e.target.value)} placeholder="Short description (optional)"/></label><button className="hero-cta" disabled={busy}>Create subject <Plus size={15}/></button></form>
+      <div className="admin-list"><h3>Subject library <span>{subjects.length}</span></h3>{loading ? <p className="data-empty">Loading subjects…</p> : subjects.length ? subjects.map(s => <div className="admin-list-row" key={s.id}><div className="admin-list-icon"><BookOpen size={17}/></div><b>{s.name}</b><span className={s.is_active ? 'status-live' : 'status-draft'}>{s.is_active ? 'Active' : 'Inactive'}</span></div>) : <p className="data-empty">No subjects yet. Add your first subject to start building the library.</p>}</div>
+    </div>}
+    {tab === 'exams' && <div className="admin-columns">
+      <form className="admin-form" onSubmit={createExam}><h3><Plus size={17}/> Create an exam</h3><label>Exam title<input required value={exam.title} onChange={e => setExam({ ...exam, title: e.target.value })} placeholder="e.g. JAMB Mathematics Mock 1"/></label><label>Exam category<select value={exam.exam_type} onChange={e => setExam({ ...exam, exam_type: e.target.value })}>{categories.map(x => <option key={x}>{x}</option>)}</select></label><label>Duration (minutes)<input type="number" min="1" max="600" required value={exam.duration_minutes} onChange={e => setExam({ ...exam, duration_minutes: e.target.value })}/></label><label>Description<textarea value={exam.description} onChange={e => setExam({ ...exam, description: e.target.value })} placeholder="What students should expect"/></label><label>Instructions<textarea value={exam.instructions} onChange={e => setExam({ ...exam, instructions: e.target.value })} placeholder="Instructions shown before the exam"/></label><button className="hero-cta" disabled={busy}>Create draft exam <Plus size={15}/></button></form>
+      <div className="admin-list"><h3>Examination library <span>{exams.length}</span></h3>{loading ? <p className="data-empty">Loading exams…</p> : exams.length ? exams.map(item => <div className="admin-exam-row" key={item.id}><div className="admin-exam-main"><b>{item.title}</b><small>{item.exam_type} · {item.duration_minutes} min · {item.total_questions} questions</small></div><button className={item.is_published ? 'publish-toggle live' : 'publish-toggle'} disabled={busy} onClick={() => togglePublish(item)}>{item.is_published ? <><Eye size={14}/> Published</> : <><EyeOff size={14}/> Draft</>}</button></div>) : <p className="data-empty">No exams yet. Create your first draft exam.</p>}</div>
+    </div>}
+    {tab === 'questions' && <div className="admin-columns question-layout">
+      <form className="admin-form question-form" onSubmit={createQuestion}><h3><Plus size={17}/> Add a multiple-choice question</h3><div className="admin-form-grid"><label>Exam category<select value={question.exam_type} onChange={e => setQuestion({ ...question, exam_type: e.target.value, exam_id: '' })}>{categories.map(x => <option key={x}>{x}</option>)}</select></label><label>Subject<select required value={question.subject_id} onChange={e => setQuestion({ ...question, subject_id: e.target.value })}><option value="">Choose subject</option>{subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label></div><label>Attach to exam (optional)<select value={question.exam_id} onChange={e => setQuestion({ ...question, exam_id: e.target.value })}><option value="">Save to question bank only</option>{exams.filter(x => !x.is_published && x.exam_type === question.exam_type).map(x => <option key={x.id} value={x.id}>{x.title}</option>)}</select></label><label>Topic<input value={question.topic} onChange={e => setQuestion({ ...question, topic: e.target.value })} placeholder="e.g. Algebra"/></label><label>Question text<textarea required value={question.question_text} onChange={e => setQuestion({ ...question, question_text: e.target.value })} placeholder="Type the question here…"/></label><div className="option-fields">{question.options.map((value, index) => <label key={index}><span>Option {String.fromCharCode(65 + index)}</span><input required value={value} onChange={e => setQuestion({ ...question, options: question.options.map((x, i) => i === index ? e.target.value : x) })} placeholder={`Enter option ${String.fromCharCode(65 + index)}`}/></label>)}</div><div className="admin-form-grid"><label>Correct answer<select value={question.correct_option} onChange={e => setQuestion({ ...question, correct_option: e.target.value })}>{question.options.map((_, i) => <option key={i} value={i}>Option {String.fromCharCode(65 + i)}</option>)}</select></label><label>Difficulty<select value={question.difficulty} onChange={e => setQuestion({ ...question, difficulty: e.target.value })}><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></label></div><label>Explanation<textarea value={question.explanation} onChange={e => setQuestion({ ...question, explanation: e.target.value })} placeholder="Explain why the correct option is right"/></label><label>Source year (optional)<input type="number" min="1980" max="2100" value={question.source_year} onChange={e => setQuestion({ ...question, source_year: e.target.value })} placeholder="e.g. 2024"/></label><button className="hero-cta" disabled={busy || !subjects.length}>{busy ? 'Saving…' : 'Save question'} <Send size={15}/></button><p className="admin-footnote">Correct answers and explanations are stored separately from the student-facing question bank.</p></form>
+      <div className="admin-info"><div className="tip-icon"><ShieldCheck size={21}/></div><h3>Secure question publishing</h3><p>Questions can be stored in the bank or attached directly to an unpublished exam. Students only see published exam content. Answer keys remain in the private schema and are never sent with question data.</p><div className="admin-info-stat"><b>{subjects.length}</b><span>subjects available</span></div><div className="admin-info-stat"><b>{exams.filter(x => !x.is_published).length}</b><span>draft exams ready for questions</span></div></div>
+    </div>}
+  </section>
+}
