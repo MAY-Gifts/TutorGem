@@ -127,15 +127,16 @@ Deno.serve(async (req: Request) => {
   const score = total ? Math.round((correct / total) * 10000) / 100 : 0;
   const duration = maxDuration > 0 ? Math.min(elapsed, maxDuration) : elapsed;
 
-  const { error: updateError } = await admin.from("exam_attempts").update({
+  const { data: finalizedAttempt, error: updateError } = await admin.from("exam_attempts").update({
     status: "submitted",
     submitted_at: new Date().toISOString(),
     duration_seconds: duration,
     total_questions: total,
     correct_answers: correct,
     score,
-  }).eq("id", attempt.id).eq("status", "in_progress");
+  }).eq("id", attempt.id).eq("status", "in_progress").select("id").maybeSingle();
   if (updateError) return json({ error: "Your answers were marked but the final result could not be saved. Please contact support." }, 500);
+  if (!finalizedAttempt) return json({ error: "This examination was already finalized in another session. Refresh your results." }, 409);
 
   return json({
     success: true,
