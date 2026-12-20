@@ -178,6 +178,7 @@ The additional 100 items extend coverage across chemical combination and stoichi
 - Autosave database tests confirmed a valid two-answer save persists both rows; an autosave attempted after finalization returns HTTP-style status 409 from the database function. All test attempts and answer rows were run in rolled-back transactions.
 - A rolled-back resume-position test saved question index 7 through the database function and verified that the attempt row retained index 7. The CBT clamps restored indexes to the current question-list bounds.
 - RLS regression checks simulated an unpublished exam with unpublished linked questions. A student with an active attempt could read the exam, all 50 links, and all 50 questions; a different student and anonymous role saw zero rows. Once the attempt was marked submitted, the student again saw zero rows. All test data and publication changes were rolled back.
+- The active-attempt condition was consolidated into the three existing SELECT policies rather than left as additional permissive policies. A post-consolidation check confirms exactly one SELECT policy remains on each of `exams`, `exam_questions`, and `questions`; the student resume simulation still returns 1 exam, 50 links, and 50 questions. All test data and publication changes were rolled back.
 
 ### Automated regression coverage
 
