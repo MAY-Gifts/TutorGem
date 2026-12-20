@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, FileText, Flag, GraduationCap, ListChecks, ShieldCheck, X, XCircle } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { buildAnswerSheet, countAnsweredAnswers, getRemainingSeconds, getSaveableAnswers, getSafeQuestionIndex, isCompleteAnswerSheet, orderQuestionsByIds } from '../lib/exam-utils'
+import { buildAnswerSheet, countAnsweredAnswers, getRemainingSeconds, getSaveableAnswers, getSafeQuestionIndex, isCompleteAnswerSheet, mapCanonicalAnswersToDisplay, mapReviewOptionsToDisplay, orderQuestionOptions, orderQuestionsByIds, type QuestionOptionOrder } from '../lib/exam-utils'
 
 type Exam = { id: string; title: string; exam_type: string; description: string | null; duration_minutes: number; total_questions: number; instructions: string | null }
 type Question = { id: string; question_text: string; options: string[]; topic: string | null; difficulty: string; question_image_url?: string | null; source_year?: number | null }
@@ -28,6 +28,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   const [loading, setLoading] = useState(true)
   const [activeExam, setActiveExam] = useState<Exam | null>(null)
   const [questions, setQuestions] = useState<Question[]>([])
+  const [optionOrders, setOptionOrders] = useState<QuestionOptionOrder>({})
   const [attemptId, setAttemptId] = useState<string | null>(null)
   const [answers, setAnswers] = useState<Record<string, number | null>>({})
   const [current, setCurrent] = useState(0)
@@ -61,7 +62,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     const { data: userData } = await client.auth.getUser()
     if (!userData.user) return
     const { data: attempt, error } = await client.from('exam_attempts')
-      .select('id,exam_id,started_at,total_questions,exam_title,exam_type,current_question_index,question_order')
+      .select('id,exam_id,started_at,total_questions,exam_title,exam_type,current_question_index,question_order,question_option_order')
       .eq('user_id', userData.user.id).eq('status', 'in_progress')
       .order('started_at', { ascending: false }).limit(1).maybeSingle()
     if (error) { onMessage('Could not check for an unfinished examination.'); return }
@@ -71,7 +72,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
       const pendingResultAttemptId = getPendingResult()
       if (!pendingResultAttemptId) return
       const { data: completed, error: completedError } = await client.from('exam_attempts')
-        .select('id,exam_id,total_questions,duration_seconds,question_order')
+        .select('id,exam_id,total_questions,duration_seconds,question_order,question_option_order')
         .eq('id', pendingResultAttemptId)
         .eq('user_id', userData.user.id)
         .in('status', ['submitted', 'expired'])
@@ -84,7 +85,11 @@ export default function ExamExperience({ client, initialPractice = false, onMess
         client.from('exam_questions').select('position, questions(id,question_text,options,topic,difficulty,question_image_url,source_year)').eq('exam_id', completed.exam_id).order('position', { ascending: true }),
       ])
       if (completedExamError || completedLinksError || !completedExam) return
-      const completedQuestions = orderQuestionsByIds((completedLinks || []).map((row: any) => row.questions).filter(Boolean) as Question[], completed.question_order)
+      const completedOptionOrders = (completed.question_option_order || {}) as QuestionOptionOrder
+      const completedQuestions = orderQuestionOptions(
+        orderQuestionsByIds((completedLinks || []).map((row: any) => row.questions).filter(Boolean) as Question[], completed.question_order),
+        completedOptionOrders,
+      )
       if (!completedQuestions.length || completedQuestions.length !== completed.total_questions) return
 
       const { data: restoredResult, error: resultError } = await client.functions.invoke('grade-exam-attempt', {
@@ -92,8 +97,8 @@ export default function ExamExperience({ client, initialPractice = false, onMess
       })
       if (resultError || restoredResult?.error || !restoredResult?.result) return
 
-      const restoredAnswers: Record<string, number | null> = {}
-      ;(restoredResult.review || []).forEach((row: Review) => { restoredAnswers[row.question_id] = row.selected_option })
+      const restoredAnswers = mapCanonicalAnswersToDisplay(restoredResult.review || [], completedOptionOrders)
+      setOptionOrders(completedOptionOrders)
       setQuestions(completedQuestions)
       setActiveExam(completedExam as Exam)
       setAttemptId(completed.id)
@@ -101,7 +106,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
       setCurrent(0)
       setSecondsLeft(Math.max(0, completedExam.duration_minutes * 60 - (completed.duration_seconds || 0)))
       setResult(restoredResult.result)
-      setReview(restoredResult.review || [])
+      setReview(mapReviewOptionsToDisplay(restoredResult.review || [], completedOptionOrders))
       setShowReview(false)
       setSaveState('saved')
       onMessage('Your latest examination result has been restored.')
@@ -117,16 +122,19 @@ export default function ExamExperience({ client, initialPractice = false, onMess
       onMessage('Your unfinished examination could not be restored. Please contact support if this continues.')
       return
     }
-    const loaded = orderQuestionsByIds((links || []).map((row: any) => row.questions).filter(Boolean) as Question[], attempt.question_order)
+    const loaded = orderQuestionOptions(
+      orderQuestionsByIds((links || []).map((row: any) => row.questions).filter(Boolean) as Question[], attempt.question_order),
+      (attempt.question_option_order || {}) as QuestionOptionOrder,
+    )
     if (!loaded.length || loaded.length !== attempt.total_questions) {
       onMessage('This unfinished examination is missing questions and cannot be resumed safely.')
       return
     }
-    const restored: Record<string, number | null> = {}
-    ;(savedRows || []).forEach((row: any) => { restored[row.question_id] = row.selected_option })
+    const restored = mapCanonicalAnswersToDisplay(savedRows || [], (attempt.question_option_order || {}) as QuestionOptionOrder)
     const remaining = getRemainingSeconds(attempt.started_at, exam.duration_minutes)
 
     skipNextAutosaveRef.current = true
+    setOptionOrders((attempt.question_option_order || {}) as QuestionOptionOrder)
     setQuestions(loaded)
     setActiveExam(exam as Exam)
     setAttemptId(attempt.id)
@@ -143,7 +151,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
         body: { attempt_id: attempt.id, answers: buildAnswerSheet(loaded, restored) }
       })
       if (!gradeError && data?.result) {
-        setResult(data.result); setReview(data.review || [])
+        setResult(data.result); setReview(mapReviewOptionsToDisplay(data.review || [], (attempt.question_option_order || {}) as QuestionOptionOrder))
       } else {
         onMessage(data?.error || gradeError?.message || 'The expired examination could not be finalized.')
       }
@@ -169,7 +177,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     const { data: attempt, error: attemptError } = await client.from('exam_attempts').insert({
       user_id: userData.user.id, exam_id: exam.id, exam_title: exam.title, exam_type: exam.exam_type,
       total_questions: loaded.length, status: 'in_progress', score: 0, correct_answers: 0
-    }).select('id,started_at,question_order').single()
+    }).select('id,started_at,question_order,question_option_order').single()
     if (attemptError || !attempt) {
       setSubmitting(false)
       if (attemptError?.code === '23505') {
@@ -182,7 +190,9 @@ export default function ExamExperience({ client, initialPractice = false, onMess
       return
     }
     submitLockRef.current = false
-    const attemptQuestions = orderQuestionsByIds(loaded, attempt.question_order)
+    const newOptionOrders = (attempt.question_option_order || {}) as QuestionOptionOrder
+    const attemptQuestions = orderQuestionOptions(orderQuestionsByIds(loaded, attempt.question_order), newOptionOrders)
+    setOptionOrders(newOptionOrders)
     setQuestions(attemptQuestions)
     setActiveExam(exam)
     setAttemptId(attempt.id)
@@ -252,7 +262,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
         return
       }
       setResult(data.result)
-      setReview(data.review || [])
+      setReview(mapReviewOptionsToDisplay(data.review || [], optionOrders))
       setConfirmSubmit(false)
       setSaveState(progressFlushed ? 'saved' : 'error')
       if (!progressFlushed && data.result.expired) {
@@ -330,7 +340,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     submitLockRef.current = false
     clearPendingResult()
     if (saveTimerRef.current) { window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
-    setActiveExam(null); setQuestions([]); setAttemptId(null); setResult(null); setReview([]); setShowReview(false); setConfirmSubmit(false)
+    setActiveExam(null); setQuestions([]); setOptionOrders({}); setAttemptId(null); setResult(null); setReview([]); setShowReview(false); setConfirmSubmit(false)
     void loadExams()
   }
 
