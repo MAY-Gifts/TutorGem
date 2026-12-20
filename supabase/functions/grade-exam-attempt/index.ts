@@ -31,7 +31,7 @@ Deno.serve(async (req: Request) => {
   const { data: { user }, error: authError } = await authClient.auth.getUser();
   if (authError || !user) return json({ error: "Your session is invalid. Please sign in again." }, 401);
 
-  let payload: { attempt_id?: string };
+  let payload: { attempt_id?: string; answers?: { question_id: string; selected_option: number | null }[] };
   try { payload = await req.json(); } catch { return json({ error: "Invalid request body." }, 400); }
   if (!payload.attempt_id) return json({ error: "An attempt ID is required." }, 400);
 
@@ -43,6 +43,34 @@ Deno.serve(async (req: Request) => {
   if (attemptError || !attempt) return json({ error: "Exam attempt was not found." }, 404);
   if (attempt.user_id !== user.id) return json({ error: "You cannot submit another student's attempt." }, 403);
   if (attempt.status !== "in_progress") return json({ error: "This attempt has already been submitted." }, 409);
+
+  if (payload.answers !== undefined) {
+    if (!Array.isArray(payload.answers)) return json({ error: "Answers must be submitted as a list." }, 400);
+    const { data: links, error: linksError } = await admin
+      .from("exam_questions").select("question_id").eq("exam_id", attempt.exam_id);
+    if (linksError) return json({ error: "Could not validate the examination question list." }, 500);
+    const expectedIds = (links || []).map((row) => row.question_id);
+    const submittedIds = payload.answers.map((row: any) => row?.question_id);
+    if (expectedIds.length !== attempt.total_questions || payload.answers.length !== expectedIds.length ||
+        new Set(submittedIds).size !== submittedIds.length ||
+        submittedIds.some((id: string) => !expectedIds.includes(id))) {
+      return json({ error: "The submitted answer sheet does not match this examination." }, 400);
+    }
+    for (const row of payload.answers) {
+      if (row.selected_option !== null && (!Number.isInteger(row.selected_option) || row.selected_option < 0 || row.selected_option > 3)) {
+        return json({ error: "One or more selected answers are invalid." }, 400);
+      }
+    }
+    const answerRows = payload.answers.map((row: any) => ({
+      attempt_id: attempt.id,
+      question_id: row.question_id,
+      selected_option: row.selected_option,
+      answered_at: row.selected_option === null ? null : new Date().toISOString(),
+    }));
+    const { error: saveError } = await admin.from("attempt_answers")
+      .upsert(answerRows, { onConflict: "attempt_id,question_id" });
+    if (saveError) return json({ error: "Could not securely save your answer sheet. Please retry." }, 500);
+  }
 
   const { data: answers, error: answersError } = await admin
     .from("attempt_answers").select("id,question_id,selected_option")
