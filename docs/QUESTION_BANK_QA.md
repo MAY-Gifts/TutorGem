@@ -261,3 +261,4 @@ Do not mark CBT reliability fully verified until these checks pass with a real t
 - Applied live migration `20261220193008`: anonymous access to `exam_attempts` is fully revoked; authenticated students retain only SELECT and INSERT; UPDATE, DELETE, and TRUNCATE are unavailable to authenticated students; `service_role` retains full backend access for grading and progress workflows.
 - Verified live privileges with `has_table_privilege`: anon has no SELECT/INSERT/UPDATE/DELETE/TRUNCATE; authenticated has SELECT and INSERT only; service_role retains backend privileges.
 - This also prevents students from altering their saved `question_order` or changing attempt status/results through direct table writes.
+- After applying the privilege restriction, repeated the authenticated student-role insert test: the student could still create an attempt and the trigger generated 50 unique question IDs. The transaction was rolled back.
