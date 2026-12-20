@@ -212,3 +212,11 @@ Do not mark CBT reliability fully verified until these checks pass with a real t
 - Each new answer/navigation change immediately invalidates older save-status responses. Saves remain serialized, so an older in-flight request finishes before the newest answer snapshot is sent; a stale response cannot incorrectly show the latest work as saved.
 - CI for these latest autosave hardening changes is pending at the time of this update.
 
+### Timer-expiry answer flush — 20 December 2026
+
+- Submission now cancels the pending autosave debounce, waits for any in-flight save, and explicitly sends the latest local answer snapshot and question position through `save-exam-progress` before calling the grader.
+- The immediate flush retries transient returned errors and thrown network exceptions up to three times. A successful retry is correctly treated as a successful flush.
+- If the flush cannot be confirmed, grading still proceeds. For an on-time attempt, the atomic finalizer can use the complete submitted answer sheet. For an expired attempt beyond the server grace period, the finalizer continues to ignore client-supplied changes and grades only persisted answers.
+- The UI reports when the latest changes could not be confirmed as saved, and distinguishes an expired result based on the last successfully persisted answer sheet.
+- This closes a debounce race where the timer could reach zero, cancel a not-yet-fired autosave, and submit before the latest answer snapshot had been persisted.
+- CI and authenticated browser verification are still required; do not mark CBT reliability complete until the real student journey passes.
