@@ -44,6 +44,19 @@ Deno.serve(async (req: Request) => {
   if (attempt.user_id !== user.id) return json({ error: "You cannot submit another student's attempt." }, 403);
   if (attempt.status !== "in_progress") return json({ error: "This attempt has already been submitted." }, 409);
 
+  const { data: examConfig } = await admin.from("exams").select("duration_minutes").eq("id", attempt.exam_id).maybeSingle();
+  const maxDuration = (examConfig?.duration_minutes || 0) * 60;
+  const startedAt = new Date(attempt.started_at).getTime();
+  const elapsed = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+  if (maxDuration > 0 && elapsed > maxDuration + 30) {
+    const { error: expiryError } = await admin.from("exam_attempts").update({
+      status: "expired", submitted_at: new Date().toISOString(), duration_seconds: maxDuration,
+      total_questions: attempt.total_questions, correct_answers: 0, score: 0
+    }).eq("id", attempt.id).eq("status", "in_progress");
+    if (expiryError) return json({ error: "The expired attempt could not be closed. Please contact support." }, 500);
+    return json({ success: true, result: { attempt_id: attempt.id, total_questions: attempt.total_questions, correct_answers: 0, score: 0, expired: true }, review: [] });
+  }
+
   if (payload.answers !== undefined) {
     if (!Array.isArray(payload.answers)) return json({ error: "Answers must be submitted as a list." }, 400);
     const { data: links, error: linksError } = await admin
@@ -51,6 +64,10 @@ Deno.serve(async (req: Request) => {
     if (linksError) return json({ error: "Could not validate the examination question list." }, 500);
     const expectedIds = (links || []).map((row) => row.question_id);
     const submittedIds = payload.answers.map((row: any) => row?.question_id);
+    if (payload.answers.some((row: any) => !row || typeof row.question_id !== "string" ||
+        !(row.selected_option === null || (Number.isInteger(row.selected_option) && row.selected_option >= 0 && row.selected_option <= 3)))) {
+      return json({ error: "One or more submitted answers are malformed." }, 400);
+    }
     if (expectedIds.length !== attempt.total_questions || payload.answers.length !== expectedIds.length ||
         new Set(submittedIds).size !== submittedIds.length ||
         submittedIds.some((id: string) => !expectedIds.includes(id))) {
@@ -108,10 +125,6 @@ Deno.serve(async (req: Request) => {
 
   const total = questionIds.length;
   const score = total ? Math.round((correct / total) * 10000) / 100 : 0;
-  const startedAt = new Date(attempt.started_at).getTime();
-  const elapsed = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
-  const { data: examConfig } = await admin.from("exams").select("duration_minutes").eq("id", attempt.exam_id).maybeSingle();
-  const maxDuration = (examConfig?.duration_minutes || 0) * 60;
   const duration = maxDuration > 0 ? Math.min(elapsed, maxDuration) : elapsed;
 
   const { error: updateError } = await admin.from("exam_attempts").update({
