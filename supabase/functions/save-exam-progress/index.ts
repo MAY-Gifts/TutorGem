@@ -33,7 +33,7 @@ Deno.serve(async (req: Request) => {
   const { data: { user }, error: authError } = await authClient.auth.getUser();
   if (authError || !user) return json({ error: "Your session is invalid. Please sign in again." }, 401);
 
-  let payload: { attempt_id?: string; answers?: SubmittedAnswer[] };
+  let payload: { attempt_id?: string; answers?: SubmittedAnswer[]; current_question_index?: number };
   try { payload = await req.json(); } catch { return json({ error: "Invalid request body." }, 400); }
 
   if (typeof payload.attempt_id !== "string" ||
@@ -42,6 +42,9 @@ Deno.serve(async (req: Request) => {
   }
   if (!Array.isArray(payload.answers) || payload.answers.length > 500) {
     return json({ error: "A valid answer list is required." }, 400);
+  }
+  if (!Number.isInteger(payload.current_question_index) || (payload.current_question_index ?? -1) < 0) {
+    return json({ error: "A valid current question position is required." }, 400);
   }
 
   const seen = new Set<string>();
@@ -63,6 +66,7 @@ Deno.serve(async (req: Request) => {
     p_attempt_id: payload.attempt_id,
     p_user_id: user.id,
     p_answers: payload.answers,
+    p_current_question_index: payload.current_question_index,
   });
   if (error) return json({ error: "Your answers could not be saved. Please retry." }, 500);
 
