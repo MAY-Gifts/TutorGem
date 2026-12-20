@@ -1,0 +1,120 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, FileText, Flag, GraduationCap, ListChecks, RotateCcw, ShieldCheck, XCircle } from 'lucide-react'
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+type Exam = { id: string; title: string; exam_type: string; description: string | null; duration_minutes: number; total_questions: number; instructions: string | null }
+type Question = { id: string; question_text: string; options: string[]; topic: string | null; difficulty: string; question_image_url?: string | null; source_year?: number | null }
+type Props = { client: SupabaseClient; initialPractice?: boolean; onMessage: (message: string) => void }
+type Review = { question_id: string; selected_option: number | null; correct_option: number; is_correct: boolean; explanation: string | null }
+
+const examColors: Record<string,string> = { JAMB: 'jamb', WAEC: 'waec', NECO: 'neco', POST_UTME: 'postutme', GENERAL: 'general' }
+const labels = ['A', 'B', 'C', 'D']
+const formatTime = (seconds: number) => `${Math.floor(seconds / 3600).toString().padStart(2,'0')}:${Math.floor((seconds % 3600) / 60).toString().padStart(2,'0')}:${(seconds % 60).toString().padStart(2,'0')}`
+
+export default function ExamExperience({ client, initialPractice = false, onMessage }: Props) {
+  const [exams, setExams] = useState<Exam[]>([])
+  const [filter, setFilter] = useState(initialPractice ? 'ALL' : 'ALL')
+  const [loading, setLoading] = useState(true)
+  const [activeExam, setActiveExam] = useState<Exam | null>(null)
+  const [questions, setQuestions] = useState<Question[]>([])
+  const [attemptId, setAttemptId] = useState<string | null>(null)
+  const [answers, setAnswers] = useState<Record<string, number | null>>({})
+  const [current, setCurrent] = useState(0)
+  const [secondsLeft, setSecondsLeft] = useState(0)
+  const [submitting, setSubmitting] = useState(false)
+  const [confirmSubmit, setConfirmSubmit] = useState(false)
+  const [result, setResult] = useState<{score:number;correct_answers:number;total_questions:number}|null>(null)
+  const [review, setReview] = useState<Review[]>([])
+  const [showReview, setShowReview] = useState(false)
+  const [instructionsOpen, setInstructionsOpen] = useState<Exam | null>(null)
+  const submitRef = useRef<() => void>(() => {})
+
+  async function loadExams() {
+    setLoading(true)
+    const { data, error } = await client.from('exams').select('id,title,exam_type,description,duration_minutes,total_questions,instructions').eq('is_published', true).order('created_at', { ascending: false })
+    if (error) onMessage(error.message)
+    setExams((data || []) as Exam[])
+    setLoading(false)
+  }
+  useEffect(() => { void loadExams() }, [])
+
+  async function beginExam(exam: Exam) {
+    setInstructionsOpen(null)
+    const { data: userData } = await client.auth.getUser()
+    if (!userData.user) { onMessage('Please sign in before starting an examination.'); return }
+    setSubmitting(true)
+    const { data: links, error: questionError } = await client.from('exam_questions').select('position, questions(id,question_text,options,topic,difficulty,question_image_url,source_year)').eq('exam_id', exam.id).order('position', { ascending: true })
+    if (questionError) { onMessage(questionError.message); setSubmitting(false); return }
+    const loaded = (links || []).map((row: any) => row.questions).filter(Boolean) as Question[]
+    if (!loaded.length) { onMessage('This exam does not have any available questions yet.'); setSubmitting(false); return }
+    const { data: attempt, error: attemptError } = await client.from('exam_attempts').insert({
+      user_id: userData.user.id, exam_id: exam.id, exam_title: exam.title, exam_type: exam.exam_type,
+      total_questions: loaded.length, status: 'in_progress', score: 0, correct_answers: 0
+    }).select('id').single()
+    if (attemptError || !attempt) { onMessage(attemptError?.message || 'Could not start this examination.'); setSubmitting(false); return }
+    setQuestions(loaded)
+    setActiveExam(exam)
+    setAttemptId(attempt.id)
+    setAnswers({})
+    setCurrent(0)
+    setSecondsLeft(exam.duration_minutes * 60)
+    setResult(null); setReview([]); setShowReview(false)
+    setSubmitting(false)
+  }
+
+  async function submitExam() {
+    if (!activeExam || !attemptId || submitting || result) return
+    setSubmitting(true)
+    const rows = questions.map(q => ({
+      attempt_id: attemptId, question_id: q.id, selected_option: answers[q.id] ?? null,
+      answered_at: answers[q.id] === undefined || answers[q.id] === null ? null : new Date().toISOString()
+    }))
+    const { error: answerError } = await client.from('attempt_answers').insert(rows)
+    if (answerError) { onMessage(answerError.message); setSubmitting(false); return }
+    const { data, error } = await client.functions.invoke('grade-exam-attempt', { body: { attempt_id: attemptId } })
+    if (error || data?.error) { onMessage(data?.error || error?.message || 'Could not grade this attempt.'); setSubmitting(false); return }
+    setResult(data.result)
+    setReview(data.review || [])
+    setConfirmSubmit(false)
+    setSubmitting(false)
+  }
+  submitRef.current = () => { void submitExam() }
+
+  useEffect(() => {
+    if (!activeExam || result) return
+    const timer = window.setInterval(() => setSecondsLeft(value => {
+      if (value <= 1) { window.clearInterval(timer); submitRef.current(); return 0 }
+      return value - 1
+    }), 1000)
+    return () => window.clearInterval(timer)
+  }, [activeExam, result])
+
+  function leaveExam() {
+    setActiveExam(null); setQuestions([]); setAttemptId(null); setResult(null); setReview([]); setShowReview(false); setConfirmSubmit(false)
+    void loadExams()
+  }
+
+  if (result && activeExam) return <section className="cbt-wrap">
+    <div className="cbt-result"><div className="result-medal"><GraduationCap size={31}/></div><span className="section-kicker">EXAMINATION COMPLETED</span><h2>Well done. You've finished!</h2><p>{activeExam.title}</p><div className="result-score"><strong>{result.score}%</strong><span>YOUR SCORE</span></div><div className="result-metrics"><div><b>{result.correct_answers}/{result.total_questions}</b><span>Correct answers</span></div><div><b>{result.total_questions-result.correct_answers}</b><span>Incorrect answers</span></div><div><b>{formatTime(activeExam.duration_minutes*60-secondsLeft)}</b><span>Time used</span></div></div><div className="result-actions"><button className="hero-cta" onClick={() => setShowReview(value => !value)}>{showReview ? 'Hide answer review' : 'Review answers'} <ListChecks size={16}/></button><button className="cbt-secondary" onClick={leaveExam}>Back to examinations <ArrowLeft size={16}/></button></div></div>
+    {showReview && <div className="review-list"><h3>Answer review</h3>{questions.map((q,index) => { const item=review.find(r=>r.question_id===q.id); return <article className="review-card" key={q.id}><div className="review-q-head"><b>Question {index+1}</b>{item?.is_correct ? <span className="review-correct"><CheckCircle2 size={14}/> Correct</span> : <span className="review-wrong"><XCircle size={14}/> Incorrect</span>}</div><p>{q.question_text}</p><div className="review-options">{q.options.map((option,i)=><div className={i===item?.correct_option?'review-option correct':i===item?.selected_option?'review-option wrong':'review-option'} key={i}><b>{labels[i]}</b><span>{option}</span>{i===item?.correct_option&&<CheckCircle2 size={14}/>}</div>)}</div>{item?.explanation&&<div className="explanation"><b>Explanation</b><p>{item.explanation}</p></div>}</article>})}</div>}
+  </section>
+
+  if (activeExam) {
+    const q = questions[current]
+    const answered = Object.values(answers).filter(v => v !== null && v !== undefined).length
+    return <section className="cbt-wrap">
+      <div className="cbt-topline"><button className="cbt-back" onClick={()=>setConfirmSubmit(true)}><ArrowLeft size={16}/> Exit exam</button><div className="cbt-exam-title"><b>{activeExam.title}</b><span>{activeExam.exam_type} · Practice examination</span></div><div className={secondsLeft < 300 ? 'cbt-timer urgent':'cbt-timer'}><Clock3 size={16}/>{formatTime(secondsLeft)}</div></div>
+      <div className="cbt-progress"><span style={{width:`${((current+1)/questions.length)*100}%`}}/></div>
+      <div className="cbt-layout"><div className="cbt-question-panel"><div className="cbt-question-meta"><span>QUESTION {current+1} OF {questions.length}</span><span className="difficulty">{q.difficulty || 'standard'}</span></div><h2>{q.question_text}</h2>{q.question_image_url&&<img className="cbt-question-image" src={q.question_image_url} alt="Question illustration"/>}<div className="cbt-options">{(q.options || []).map((option,index)=><button key={index} className={answers[q.id]===index?'cbt-option chosen':'cbt-option'} onClick={()=>setAnswers(old=>({...old,[q.id]:index}))}><span className="option-letter">{labels[index]}</span><span>{option}</span>{answers[q.id]===index&&<CheckCircle2 size={17}/>}</button>)}</div><div className="cbt-controls"><button className="cbt-secondary" disabled={current===0} onClick={()=>setCurrent(v=>v-1)}><ArrowLeft size={15}/> Previous</button><button className="hero-cta" onClick={()=>current===questions.length-1?setConfirmSubmit(true):setCurrent(v=>v+1)}>{current===questions.length-1?'Review & submit':'Next question'} <ArrowRight size={15}/></button></div></div><aside className="cbt-side"><div className="cbt-side-card"><h3>Question navigator</h3><p>Choose a number to jump to a question.</p><div className="question-numbers">{questions.map((item,i)=><button key={item.id} className={`question-number ${current===i?'current':''} ${answers[item.id]!==undefined&&answers[item.id]!==null?'answered':''}`} onClick={()=>setCurrent(i)}>{i+1}</button>)}</div><div className="navigator-legend"><span><i className="legend-current"/>Current</span><span><i className="legend-answered"/>Answered</span><span><i className="legend-empty"/>Unanswered</span></div><div className="navigator-count">{answered} of {questions.length} answered</div><button className="cbt-submit" onClick={()=>setConfirmSubmit(true)}><Flag size={15}/> Submit examination</button></div><div className="cbt-integrity"><ShieldCheck size={16}/><span>Your answers are marked securely when you submit.</span></div></aside></div>
+      {confirmSubmit&&<div className="cbt-confirm-backdrop"><div className="cbt-confirm"><button className="cbt-confirm-close" onClick={()=>setConfirmSubmit(false)}><X/></button><h3>{answered===questions.length?'Ready to submit?':'Finish your examination?'}</h3><p>You have answered <b>{answered} of {questions.length}</b> questions. Unanswered questions will be marked incorrect.</p><div className="cbt-confirm-actions"><button className="cbt-secondary" onClick={()=>setConfirmSubmit(false)}>Continue exam</button><button className="hero-cta" disabled={submitting} onClick={()=>void submitExam()}>{submitting?'Submitting…':'Submit now'} <ArrowRight size={15}/></button></div></div></div>}
+    </section>
+  }
+
+  const visible = filter === 'ALL' ? exams : exams.filter(exam => exam.exam_type === filter)
+  return <section className="exam-library">
+    <div className="exam-library-head"><div><span className="section-kicker">{initialPractice?'PRACTICE CENTRE':'EXAMINATION LIBRARY'}</span><h2>{initialPractice?'Choose a practice exam':'Explore examinations'}</h2><p>{initialPractice?'Build speed and confidence with timed CBT practice.':'Select an examination to view available practice papers.'}</p></div><div className="library-count"><FileText size={17}/><b>{exams.length}</b><span>published exams</span></div></div>
+    <div className="exam-filters">{['ALL','JAMB','WAEC','NECO','POST_UTME','GENERAL'].map(type=><button key={type} className={filter===type?'active':''} onClick={()=>setFilter(type)}>{type==='ALL'?'All exams':type.replace('_',' ')}</button>)}</div>
+    {loading?<div className="library-empty">Loading examination library…</div>:visible.length?<div className="library-grid">{visible.map(exam=><article className={`library-card ${examColors[exam.exam_type]||''}`} key={exam.id}><div className="library-card-top"><span className="library-brand">{exam.exam_type.replace('_',' ')}</span><span className="library-arrow"><ArrowRight size={17}/></span></div><h3>{exam.title}</h3><p>{exam.description||'Timed examination practice designed to help you prepare with confidence.'}</p><div className="library-meta"><span><FileText size={14}/>{exam.total_questions} questions</span><span><Clock3 size={14}/>{exam.duration_minutes} minutes</span></div><button className="library-start" onClick={()=>setInstructionsOpen(exam)}>View exam <ArrowRight size={15}/></button></article>)}</div>:<div className="library-empty"><div className="empty-icon"><GraduationCap size={28}/></div><h3>No published exams yet</h3><p>New practice papers will appear here when they are published by the TutorGem team.</p></div>}
+    {instructionsOpen&&<div className="cbt-confirm-backdrop"><div className="cbt-confirm exam-instructions"><button className="cbt-confirm-close" onClick={()=>setInstructionsOpen(null)}><X/></button><span className="section-kicker">{instructionsOpen.exam_type} EXAMINATION</span><h3>{instructionsOpen.title}</h3><p>{instructionsOpen.description||'You are about to begin a timed practice examination.'}</p><div className="instruction-metrics"><span><FileText size={15}/>{instructionsOpen.total_questions} questions</span><span><Clock3 size={15}/>{instructionsOpen.duration_minutes} minutes</span></div>{instructionsOpen.instructions&&<div className="instruction-text"><b>Instructions</b><p>{instructionsOpen.instructions}</p></div>}<div className="cbt-confirm-actions"><button className="cbt-secondary" onClick={()=>setInstructionsOpen(null)}>Not now</button><button className="hero-cta" onClick={()=>void beginExam(instructionsOpen)}>Start examination <ArrowRight size={15}/></button></div></div></div>}
+  </section>
+}
