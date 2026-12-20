@@ -77,7 +77,7 @@ export default function App() {
     for (const answer of answered) {
       const question = Array.isArray(answer.questions) ? answer.questions[0] : answer.questions
       const subject = question?.subjects
-      const subjectName = Array.isArray(subject) ? subject[0]?.name : subject?.name
+      const subjectName = Array.isArray(subject) ? (subject[0] as { name?: string | null } | undefined)?.name : (subject as { name?: string | null } | null)?.name
       if (subjectName) {
         const total = subjectTotals.get(subjectName) ?? { attempted: 0, correct: 0 }
         total.attempted += 1
