@@ -163,7 +163,7 @@ The additional 100 items extend coverage across chemical combination and stoichi
 - A partial unique index allows only one `in_progress` attempt per student, including across tabs and devices.
 - If a concurrent start is rejected by that index, the client reloads the existing attempt instead of creating another.
 - Final grading runs inside a database transaction and locks the attempt row, preventing two concurrent submissions from racing or changing the marked answer sheet.
-- A recently finalized result can be safely fetched again after a browser refresh or lost response; the database returns the stored result and review without grading or changing answers again. The CBT restores recent results for a short recovery window.
+- A recently finalized result can be safely fetched again after a browser refresh or lost response; the database returns the stored result and review without grading or changing answers again. Recovery is tied to the pending attempt marker in the current browser session, so an unrelated older result is not automatically reopened.
 - The finalization RPC is executable only by the Supabase service role; `anon` and `authenticated` execution were verified as denied.
 - If a student returns after the deadline, the grader ignores new client-supplied answers and marks only the last persisted answer sheet. The autosave endpoint does not prematurely close an expired attempt.
 
