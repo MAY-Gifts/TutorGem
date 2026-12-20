@@ -157,6 +157,7 @@ The additional 100 items extend coverage across chemical combination and stoichi
 - Student answers autosave through the authenticated `save-exam-progress` Edge Function.
 - The server validates attempt ownership, active status, exam membership, and option values before writing answers.
 - Autosave retries transient failures and serializes overlapping saves to avoid older answers overwriting newer ones.
+- CBT answer-sheet construction, partial autosave selection, answered-question counting, remaining-time restoration, and answer-sheet validation are extracted into pure helpers with automated Vitest regression coverage.
 - Interrupted attempts restore their saved answers and calculate remaining time from the original server-side start timestamp.
 - A partial unique index allows only one `in_progress` attempt per student, including across tabs and devices.
 - If a concurrent start is rejected by that index, the client reloads the existing attempt instead of creating another.
@@ -173,6 +174,12 @@ The additional 100 items extend coverage across chemical combination and stoichi
 - `exam_attempts_one_in_progress_per_user_uidx`: created and verified on the live database.
 - At the time of this check, the live database had no student exam attempts or answer rows. Therefore, the complete student journey has not yet been exercised against a real authenticated attempt.
 - Transactional database tests were run inside rolled-back transactions: a 50-question normal submission with all correct answers returned 50/50 (100%); an expired attempt with only one correct saved answer returned 1/50 (2%) even when the test request supplied a fully correct late answer sheet; and a retry after finalization returned the original 100% result without regrading. This confirms late answers are ignored and committed results are idempotently recoverable. Test rows were rolled back and verified absent.
+
+### Automated regression coverage
+
+- `npm run test` runs the CBT persistence helper regression suite.
+- GitHub Actions now runs the regression suite before the production build on pushes and pull requests to `main`.
+- These tests cover answer-sheet completeness, cleared answers, unanswered counts, resumed timers, expired timers, malformed timestamps, duplicate/foreign question IDs, and invalid option indexes. They complement—but do not replace—authenticated browser testing.
 
 ### Required end-to-end checks before release
 
