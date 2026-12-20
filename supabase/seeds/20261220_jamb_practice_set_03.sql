@@ -97,9 +97,9 @@ select count(*) as inserted_answer_keys from keyed;
 insert into public.exam_questions(exam_id,question_id,position)
 select e.id,p.question_id,row_number() over(partition by e.id order by p.item_code)::integer
 from private.question_provenance p join public.exams e on e.slug=p.exam_slug
-where p.item_code between 'TG-JAMB-ENG-041' and 'TG-JAMB-ENG-060'
+where (p.item_code between 'TG-JAMB-ENG-041' and 'TG-JAMB-ENG-060'
    or p.item_code between 'TG-JAMB-MTH-021' and 'TG-JAMB-MTH-040'
-   or p.item_code between 'TG-JAMB-BIO-021' and 'TG-JAMB-BIO-040'
+   or p.item_code between 'TG-JAMB-BIO-021' and 'TG-JAMB-BIO-040')
 and not exists(select 1 from public.exam_questions x where x.exam_id=e.id and x.question_id=p.question_id);
 update public.exams e
 set total_questions=(select count(*) from public.exam_questions x where x.exam_id=e.id),
