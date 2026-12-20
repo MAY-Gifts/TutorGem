@@ -49,12 +49,70 @@ Deno.serve(async (req: Request) => {
   const startedAt = new Date(attempt.started_at).getTime();
   const elapsed = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
   if (maxDuration > 0 && elapsed > maxDuration + 30) {
-    const { error: expiryError } = await admin.from("exam_attempts").update({
+    // An expired attempt is graded strictly from the last persisted answers.
+    // Never accept the request body's answers after the deadline.
+    const { data: links, error: linksError } = await admin
+      .from("exam_questions").select("question_id").eq("exam_id", attempt.exam_id);
+    if (linksError) return json({ error: "Could not load the expired examination questions." }, 500);
+    const expectedIds = (links || []).map((row) => row.question_id);
+    if (expectedIds.length !== attempt.total_questions) {
+      return json({ error: "The expired examination question list is incomplete." }, 409);
+    }
+
+    const [{ data: savedAnswers, error: savedError }, { data: keys, error: keyError }] = await Promise.all([
+      admin.from("attempt_answers").select("question_id,selected_option,answered_at")
+        .eq("attempt_id", attempt.id),
+      admin.schema("private").from("question_answer_keys")
+        .select("question_id,correct_option,explanation").in("question_id", expectedIds),
+    ]);
+    if (savedError) return json({ error: "Could not load the last saved answers." }, 500);
+    if (keyError) return json({ error: "The answer key could not be loaded." }, 500);
+
+    const savedMap = new Map((savedAnswers || []).map((row) => [row.question_id, row]));
+    const keyMap = new Map((keys || []).map((row) => [row.question_id, row]));
+    if (keyMap.size !== expectedIds.length || [...savedMap.keys()].some((id) => !expectedIds.includes(id))) {
+      return json({ error: "The expired examination is not fully configured for marking." }, 409);
+    }
+
+    let correct = 0;
+    const marked = expectedIds.map((questionId) => {
+      const saved = savedMap.get(questionId);
+      const key = keyMap.get(questionId)!;
+      const selected = saved?.selected_option ?? null;
+      const isCorrect = selected !== null && selected === key.correct_option;
+      if (isCorrect) correct++;
+      return {
+        attempt_id: attempt.id,
+        question_id: questionId,
+        selected_option: selected,
+        answered_at: saved?.answered_at ?? null,
+        is_correct: isCorrect,
+      };
+    });
+    const { error: persistError } = await admin.from("attempt_answers")
+      .upsert(marked, { onConflict: "attempt_id,question_id" });
+    if (persistError) return json({ error: "Could not finalize the expired answer sheet." }, 500);
+
+    const total = marked.length;
+    const score = total ? Math.round((correct / total) * 10000) / 100 : 0;
+    const { data: finalized, error: expiryError } = await admin.from("exam_attempts").update({
       status: "expired", submitted_at: new Date().toISOString(), duration_seconds: maxDuration,
-      total_questions: attempt.total_questions, correct_answers: 0, score: 0
-    }).eq("id", attempt.id).eq("status", "in_progress");
+      total_questions: total, correct_answers: correct, score,
+    }).eq("id", attempt.id).eq("status", "in_progress").select("id").maybeSingle();
     if (expiryError) return json({ error: "The expired attempt could not be closed. Please contact support." }, 500);
-    return json({ success: true, result: { attempt_id: attempt.id, total_questions: attempt.total_questions, correct_answers: 0, score: 0, expired: true }, review: [] });
+    if (!finalized) return json({ error: "This examination was already finalized in another session. Refresh your results." }, 409);
+
+    return json({
+      success: true,
+      result: { attempt_id: attempt.id, total_questions: total, correct_answers: correct, score, expired: true },
+      review: marked.map((answer) => ({
+        question_id: answer.question_id,
+        selected_option: answer.selected_option,
+        correct_option: keyMap.get(answer.question_id)!.correct_option,
+        is_correct: answer.is_correct,
+        explanation: keyMap.get(answer.question_id)!.explanation,
+      })),
+    });
   }
 
   if (payload.answers !== undefined) {
