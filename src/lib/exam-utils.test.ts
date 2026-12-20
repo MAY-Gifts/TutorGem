@@ -52,12 +52,32 @@ describe('CBT answer persistence helpers', () => {
     expect(getSafeQuestionIndex(7, 10)).toBe(7)
     expect(getSafeQuestionIndex(99, 10)).toBe(9)
     expect(getSafeQuestionIndex(-4, 10)).toBe(0)
+    expect(getSafeQuestionIndex(2.9, 10)).toBe(2)
+    expect(getSafeQuestionIndex(Number.NaN, 10)).toBe(0)
     expect(getSafeQuestionIndex(undefined, 10)).toBe(0)
     expect(getSafeQuestionIndex(4, 0)).toBe(0)
+    expect(getSafeQuestionIndex(4, -2)).toBe(0)
+  })
+
+  it('preserves option zero and the original question order in saved sheets', () => {
+    expect(buildAnswerSheet(questions, { q3: 3, q1: 0 })).toEqual([
+      { question_id: 'q1', selected_option: 0 },
+      { question_id: 'q2', selected_option: null },
+      { question_id: 'q3', selected_option: 3 },
+    ])
+    expect(getSaveableAnswers(questions, { q3: 3, q1: 0 })).toEqual([
+      { question_id: 'q1', selected_option: 0 },
+      { question_id: 'q3', selected_option: 3 },
+    ])
   })
 
   it('accepts a full answer sheet with unanswered questions', () => {
     expect(isCompleteAnswerSheet(buildAnswerSheet(questions, { q1: 0 }), ['q1', 'q2', 'q3'])).toBe(true)
+  })
+
+  it('accepts an empty answer sheet only when the exam has no questions', () => {
+    expect(isCompleteAnswerSheet([], [])).toBe(true)
+    expect(isCompleteAnswerSheet([], ['q1'])).toBe(false)
   })
 
   it('rejects missing, duplicate, foreign, and out-of-range answers', () => {
@@ -74,5 +94,21 @@ describe('CBT answer persistence helpers', () => {
       { question_id: 'q1', selected_option: 4 },
       { question_id: 'q2', selected_option: null },
     ], ['q1', 'q2'])).toBe(false)
+    expect(isCompleteAnswerSheet([
+      { question_id: 'q1', selected_option: -1 },
+      { question_id: 'q2', selected_option: null },
+    ], ['q1', 'q2'])).toBe(false)
+    expect(isCompleteAnswerSheet([
+      { question_id: 'q1', selected_option: 1.5 },
+      { question_id: 'q2', selected_option: null },
+    ], ['q1', 'q2'])).toBe(false)
+    expect(isCompleteAnswerSheet([
+      null as any,
+      { question_id: 'q2', selected_option: null },
+    ], ['q1', 'q2'])).toBe(false)
+    expect(isCompleteAnswerSheet([
+      { question_id: 'q1', selected_option: null },
+      { question_id: 'q2', selected_option: null },
+    ], ['q1', 'q1'])).toBe(false)
   })
 })
