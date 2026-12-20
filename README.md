@@ -18,7 +18,7 @@ Do not advertise WAEC or NECO as available until their content libraries and exa
 - Personalised student dashboard
 - Examination and subject library
 - Interactive CBT practice
-- Timed examinations
+- Timed examinations with automatic answer saving and interrupted-exam recovery
 - Performance tracking and learning analytics
 - Administrative content management
 
@@ -60,7 +60,7 @@ TutorGem is undergoing pre-release hardening. Public launch requires:
 - Leaked-password protection enabled in Supabase Auth.
 - Complete and reproducible migration history.
 - Automated tests for authentication, access control and grading.
-- Reliable answer persistence and interrupted-exam recovery.
+- End-to-end verification of answer autosave, interrupted-exam recovery, timer expiry and grading.
 - Academic review of the question bank.
 - Verified hosting and deployment configuration.
 
