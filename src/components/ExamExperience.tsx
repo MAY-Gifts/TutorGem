@@ -53,7 +53,45 @@ export default function ExamExperience({ client, initialPractice = false, onMess
       .eq('user_id', userData.user.id).eq('status', 'in_progress')
       .order('started_at', { ascending: false }).limit(1).maybeSingle()
     if (error) { onMessage('Could not check for an unfinished examination.'); return }
-    if (!attempt?.exam_id) return
+    if (!attempt?.exam_id) {
+      // Recover a just-finalized result if the browser refreshed after the
+      // server committed grading but before the result screen appeared.
+      const { data: completed, error: completedError } = await client.from('exam_attempts')
+        .select('id,exam_id,total_questions,duration_seconds')
+        .eq('user_id', userData.user.id)
+        .in('status', ['submitted', 'expired'])
+        .gte('submitted_at', new Date(Date.now() - 30 * 60 * 1000).toISOString())
+        .order('submitted_at', { ascending: false }).limit(1).maybeSingle()
+      if (completedError || !completed?.exam_id) return
+
+      const [{ data: completedExam, error: completedExamError }, { data: completedLinks, error: completedLinksError }] = await Promise.all([
+        client.from('exams').select('id,title,exam_type,description,duration_minutes,total_questions,instructions').eq('id', completed.exam_id).maybeSingle(),
+        client.from('exam_questions').select('position, questions(id,question_text,options,topic,difficulty,question_image_url,source_year)').eq('exam_id', completed.exam_id).order('position', { ascending: true }),
+      ])
+      if (completedExamError || completedLinksError || !completedExam) return
+      const completedQuestions = (completedLinks || []).map((row: any) => row.questions).filter(Boolean) as Question[]
+      if (!completedQuestions.length || completedQuestions.length !== completed.total_questions) return
+
+      const { data: restoredResult, error: resultError } = await client.functions.invoke('grade-exam-attempt', {
+        body: { attempt_id: completed.id, answers: [] }
+      })
+      if (resultError || restoredResult?.error || !restoredResult?.result) return
+
+      const restoredAnswers: Record<string, number | null> = {}
+      ;(restoredResult.review || []).forEach((row: Review) => { restoredAnswers[row.question_id] = row.selected_option })
+      setQuestions(completedQuestions)
+      setActiveExam(completedExam as Exam)
+      setAttemptId(completed.id)
+      setAnswers(restoredAnswers)
+      setCurrent(0)
+      setSecondsLeft(Math.max(0, completedExam.duration_minutes * 60 - (completed.duration_seconds || 0)))
+      setResult(restoredResult.result)
+      setReview(restoredResult.review || [])
+      setShowReview(false)
+      setSaveState('saved')
+      onMessage('Your latest examination result has been restored.')
+      return
+    }
 
     const [{ data: exam, error: examError }, { data: links, error: linksError }, { data: savedRows, error: answersError }] = await Promise.all([
       client.from('exams').select('id,title,exam_type,description,duration_minutes,total_questions,instructions').eq('id', attempt.exam_id).maybeSingle(),
