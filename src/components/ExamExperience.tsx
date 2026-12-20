@@ -148,16 +148,24 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     setSaveState('saving')
     saveTimerRef.current = window.setTimeout(() => {
       const sequence = ++saveSequenceRef.current
+      const previousSave = savePromiseRef.current
       const task = (async () => {
-        const { data, error } = await client.functions.invoke('save-exam-progress', {
-          body: { attempt_id: attemptId, answers: pending }
-        })
-        if (sequence !== saveSequenceRef.current) return
-        if (error || data?.error) {
+        if (previousSave) await previousSave.catch(() => {})
+        let lastError: string | null = null
+        for (let retry = 0; retry < 3; retry++) {
+          const { data, error } = await client.functions.invoke('save-exam-progress', {
+            body: { attempt_id: attemptId, answers: pending }
+          })
+          if (!error && !data?.error) {
+            if (sequence === saveSequenceRef.current) setSaveState('saved')
+            return
+          }
+          lastError = data?.error || error?.message || 'Answer autosave failed.'
+          if (retry < 2) await new Promise(resolve => window.setTimeout(resolve, 350 * (retry + 1)))
+        }
+        if (sequence === saveSequenceRef.current) {
           setSaveState('error')
-          onMessage(data?.error || error?.message || 'Answer autosave failed. Please check your connection.')
-        } else {
-          setSaveState('saved')
+          onMessage(lastError || 'Answer autosave failed. Please check your connection.')
         }
       })()
       savePromiseRef.current = task
@@ -191,7 +199,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     const q = questions[current]
     const answered = Object.values(answers).filter(v => v !== null && v !== undefined).length
     return <section className="cbt-wrap">
-      <div className="cbt-topline"><button className="cbt-back" onClick={()=>setConfirmSubmit(true)}><ArrowLeft size={16}/> Exit exam</button><div className="cbt-exam-title"><b>{activeExam.title}</b><span>{activeExam.exam_type} · Practice examination</span><small className={`cbt-save-status ${saveState}`}>{saveState === "saving" ? "Saving answers…" : saveState === "saved" ? "Answers saved" : saveState === "error" ? "Save failed — retrying on next answer" : "Autosave enabled"}</small></div><div className={secondsLeft < 300 ? 'cbt-timer urgent':'cbt-timer'}><Clock3 size={16}/>{formatTime(secondsLeft)}</div></div>
+      <div className="cbt-topline"><button className="cbt-back" onClick={()=>setConfirmSubmit(true)}><ArrowLeft size={16}/> Exit exam</button><div className="cbt-exam-title"><b>{activeExam.title}</b><span>{activeExam.exam_type} · Practice examination</span><small className={`cbt-save-status ${saveState}`}>{saveState === "saving" ? "Saving answers…" : saveState === "saved" ? "Answers saved" : saveState === "error" ? "Save failed — check connection" : "Autosave enabled"}</small></div><div className={secondsLeft < 300 ? 'cbt-timer urgent':'cbt-timer'}><Clock3 size={16}/>{formatTime(secondsLeft)}</div></div>
       <div className="cbt-progress"><span style={{width:`${((current+1)/questions.length)*100}%`}}/></div>
       <div className="cbt-layout"><div className="cbt-question-panel"><div className="cbt-question-meta"><span>QUESTION {current+1} OF {questions.length}</span><span className="difficulty">{q.difficulty || 'standard'}</span></div><h2>{q.question_text}</h2>{q.question_image_url&&<img className="cbt-question-image" src={q.question_image_url} alt="Question illustration"/>}<div className="cbt-options">{(q.options || []).map((option,index)=><button key={index} className={answers[q.id]===index?'cbt-option chosen':'cbt-option'} onClick={()=>setAnswers(old=>({...old,[q.id]:index}))}><span className="option-letter">{labels[index]}</span><span>{option}</span>{answers[q.id]===index&&<CheckCircle2 size={17}/>}</button>)}</div><div className="cbt-controls"><button className="cbt-secondary" disabled={current===0} onClick={()=>setCurrent(v=>v-1)}><ArrowLeft size={15}/> Previous</button><button className="hero-cta" onClick={()=>current===questions.length-1?setConfirmSubmit(true):setCurrent(v=>v+1)}>{current===questions.length-1?'Review & submit':'Next question'} <ArrowRight size={15}/></button></div></div><aside className="cbt-side"><div className="cbt-side-card"><h3>Question navigator</h3><p>Choose a number to jump to a question.</p><div className="question-numbers">{questions.map((item,i)=><button key={item.id} className={`question-number ${current===i?'current':''} ${answers[item.id]!==undefined&&answers[item.id]!==null?'answered':''}`} onClick={()=>setCurrent(i)}>{i+1}</button>)}</div><div className="navigator-legend"><span><i className="legend-current"/>Current</span><span><i className="legend-answered"/>Answered</span><span><i className="legend-empty"/>Unanswered</span></div><div className="navigator-count">{answered} of {questions.length} answered</div><button className="cbt-submit" onClick={()=>setConfirmSubmit(true)}><Flag size={15}/> Submit examination</button></div><div className="cbt-integrity"><ShieldCheck size={16}/><span>Your answers are marked securely when you submit.</span></div></aside></div>
       {confirmSubmit&&<div className="cbt-confirm-backdrop"><div className="cbt-confirm"><button className="cbt-confirm-close" onClick={()=>setConfirmSubmit(false)}><X/></button><h3>{answered===questions.length?'Ready to submit?':'Finish your examination?'}</h3><p>You have answered <b>{answered} of {questions.length}</b> questions. Unanswered questions will be marked incorrect.</p><div className="cbt-confirm-actions"><button className="cbt-secondary" onClick={()=>setConfirmSubmit(false)}>Continue exam</button><button className="hero-cta" disabled={submitting} onClick={()=>void submitExam()}>{submitting?'Submitting…':'Submit now'} <ArrowRight size={15}/></button></div></div></div>}
