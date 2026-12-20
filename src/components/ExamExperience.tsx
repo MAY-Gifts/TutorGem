@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, FileText, Flag, GraduationCap, ListChecks, ShieldCheck, X, XCircle } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { buildAnswerSheet, countAnsweredAnswers, getRemainingSeconds, getSaveableAnswers } from '../lib/exam-utils'
 
 type Exam = { id: string; title: string; exam_type: string; description: string | null; duration_minutes: number; total_questions: number; instructions: string | null }
 type Question = { id: string; question_text: string; options: string[]; topic: string | null; difficulty: string; question_image_url?: string | null; source_year?: number | null }
@@ -109,8 +110,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     }
     const restored: Record<string, number | null> = {}
     ;(savedRows || []).forEach((row: any) => { restored[row.question_id] = row.selected_option })
-    const elapsed = Math.max(0, Math.floor((Date.now() - new Date(attempt.started_at).getTime()) / 1000))
-    const remaining = Math.max(0, exam.duration_minutes * 60 - elapsed)
+    const remaining = getRemainingSeconds(attempt.started_at, exam.duration_minutes)
 
     skipNextAutosaveRef.current = true
     setQuestions(loaded)
@@ -125,7 +125,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
 
     if (remaining === 0) {
       const { data, error: gradeError } = await client.functions.invoke('grade-exam-attempt', {
-        body: { attempt_id: attempt.id, answers: loaded.map(q => ({ question_id: q.id, selected_option: restored[q.id] ?? null })) }
+        body: { attempt_id: attempt.id, answers: buildAnswerSheet(loaded, restored) }
       })
       if (!gradeError && data?.result) {
         setResult(data.result); setReview(data.review || [])
@@ -181,7 +181,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     setSubmitting(true)
     if (saveTimerRef.current) { window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
     if (savePromiseRef.current) await savePromiseRef.current.catch(() => {})
-    const answerSheet = questions.map(q => ({ question_id: q.id, selected_option: answers[q.id] ?? null }))
+    const answerSheet = buildAnswerSheet(questions, answers)
     const { data, error } = await client.functions.invoke('grade-exam-attempt', { body: { attempt_id: attemptId, answers: answerSheet } })
     if (error || data?.error) { onMessage(data?.error || error?.message || 'Could not grade this attempt. Your saved progress remains available.'); setSubmitting(false); return }
     setResult(data.result)
@@ -195,8 +195,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   useEffect(() => {
     if (!activeExam || !attemptId || result) return
     if (skipNextAutosaveRef.current) { skipNextAutosaveRef.current = false; return }
-    const pending = questions.filter(q => answers[q.id] !== undefined)
-      .map(q => ({ question_id: q.id, selected_option: answers[q.id] ?? null }))
+    const pending = getSaveableAnswers(questions, answers)
     if (!pending.length) return
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
     setSaveState('saving')
@@ -251,7 +250,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
 
   if (activeExam) {
     const q = questions[current]
-    const answered = Object.values(answers).filter(v => v !== null && v !== undefined).length
+    const answered = countAnsweredAnswers(answers)
     return <section className="cbt-wrap">
       <div className="cbt-topline"><button className="cbt-back" onClick={()=>setConfirmSubmit(true)}><ArrowLeft size={16}/> Exit exam</button><div className="cbt-exam-title"><b>{activeExam.title}</b><span>{activeExam.exam_type} · Practice examination</span><small className={`cbt-save-status ${saveState}`}>{saveState === "saving" ? "Saving answers…" : saveState === "saved" ? "Answers saved" : saveState === "error" ? "Save failed — check connection" : "Autosave enabled"}</small></div><div className={secondsLeft < 300 ? 'cbt-timer urgent':'cbt-timer'}><Clock3 size={16}/>{formatTime(secondsLeft)}</div></div>
       <div className="cbt-progress"><span style={{width:`${((current+1)/questions.length)*100}%`}}/></div>
