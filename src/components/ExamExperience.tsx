@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, FileText, Flag, GraduationCap, ListChecks, ShieldCheck, X, XCircle } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { buildAnswerSheet, countAnsweredAnswers, getRemainingSeconds, getSaveableAnswers, isCompleteAnswerSheet } from '../lib/exam-utils'
+import { buildAnswerSheet, countAnsweredAnswers, getRemainingSeconds, getSaveableAnswers, getSafeQuestionIndex, isCompleteAnswerSheet } from '../lib/exam-utils'
 
 type Exam = { id: string; title: string; exam_type: string; description: string | null; duration_minutes: number; total_questions: number; instructions: string | null }
 type Question = { id: string; question_text: string; options: string[]; topic: string | null; difficulty: string; question_image_url?: string | null; source_year?: number | null }
@@ -50,7 +50,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     const { data: userData } = await client.auth.getUser()
     if (!userData.user) return
     const { data: attempt, error } = await client.from('exam_attempts')
-      .select('id,exam_id,started_at,total_questions,exam_title,exam_type')
+      .select('id,exam_id,started_at,total_questions,exam_title,exam_type,current_question_index')
       .eq('user_id', userData.user.id).eq('status', 'in_progress')
       .order('started_at', { ascending: false }).limit(1).maybeSingle()
     if (error) { onMessage('Could not check for an unfinished examination.'); return }
@@ -117,7 +117,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     setActiveExam(exam as Exam)
     setAttemptId(attempt.id)
     setAnswers(restored)
-    setCurrent(0)
+    setCurrent(getSafeQuestionIndex(attempt.current_question_index, loaded.length))
     setSecondsLeft(remaining)
     setResult(null); setReview([]); setShowReview(false)
     setSaveState(Object.keys(restored).length ? 'saved' : 'idle')
@@ -201,7 +201,6 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     if (!activeExam || !attemptId || result) return
     if (skipNextAutosaveRef.current) { skipNextAutosaveRef.current = false; return }
     const pending = getSaveableAnswers(questions, answers)
-    if (!pending.length) return
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
     setSaveState('saving')
     saveTimerRef.current = window.setTimeout(() => {
@@ -212,7 +211,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
         let lastError: string | null = null
         for (let retry = 0; retry < 3; retry++) {
           const { data, error } = await client.functions.invoke('save-exam-progress', {
-            body: { attempt_id: attemptId, answers: pending }
+            body: { attempt_id: attemptId, answers: pending, current_question_index: current }
           })
           if (!error && !data?.error) {
             if (sequence === saveSequenceRef.current) setSaveState('saved')
@@ -231,7 +230,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     return () => {
       if (saveTimerRef.current) { window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
     }
-  }, [answers, activeExam, attemptId, questions, result])
+  }, [answers, activeExam, attemptId, questions, result, current])
 
   useEffect(() => {
     if (!activeExam || result || secondsLeft <= 0) return
