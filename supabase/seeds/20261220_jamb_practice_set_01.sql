@@ -75,9 +75,21 @@ inserted as (
 provenance as (
  insert into private.question_provenance(question_id,item_code,exam_slug,origin,reference_name,reference_url,reference_year,verification_status,editorial_note)
  select i.id,q.item_code,q.exam_slug,'original',
- 'TutorGem original practice content; JAMB format reference: 2026 UTME Training Manual; syllabus reference: official JAMB IBASS e-syllabus portal',
- 'https://ibass.jamb.gov.ng/e-syllabus',null,'answer_key_checked',
- 'Newly authored TutorGem practice item. Not copied from, endorsed by, or represented as an actual JAMB past question. Answer and explanation reviewed during seed preparation; confirm precise topic mapping against the current IBASS syllabus before treating this as a complete syllabus-coverage item.'
+ case
+  when q.item_code like 'TG-JAMB-ENG-%' then 'TutorGem original practice content; official JAMB IBASS Use of English syllabus; JAMB 2026 UTME Training Manual for format'
+  when q.item_code like 'TG-JAMB-BIO-%' then 'TutorGem original practice content; official JAMB IBASS Biology syllabus; JAMB 2026 UTME Training Manual for format'
+  else 'TutorGem original practice content; official JAMB IBASS e-syllabus portal; JAMB 2026 UTME Training Manual for format'
+ end,
+ case
+  when q.item_code like 'TG-JAMB-ENG-%' then 'https://ibass.jamb.gov.ng/static/media/Use%20of%20English.d103d53b91e0ef776e71.pdf'
+  when q.item_code like 'TG-JAMB-BIO-%' then 'https://ibass.jamb.gov.ng/assets/uploads/Biology.pdf'
+  else 'https://ibass.jamb.gov.ng/e-syllabus'
+ end,null,'answer_key_checked',
+ case
+  when q.item_code like 'TG-JAMB-ENG-%' then 'Newly authored TutorGem practice item, not a historical JAMB past question. Set 01 samples selected lexis/structure and a short inference item; the current official syllabus also includes broader comprehension passages, cloze, oral forms and prescribed reading-text coverage. This set is not a complete syllabus representation.'
+  when q.item_code like 'TG-JAMB-BIO-%' then 'Newly authored TutorGem practice item, not a historical JAMB past question. Topic is drawn from the subject scope of the official IBASS Biology syllabus. Set 01 is a limited sample, not complete syllabus coverage.'
+  else 'Newly authored TutorGem practice item, not a historical JAMB past question. Topic is a standard UTME mathematics area; confirm against the live IBASS syllabus before claiming full topic coverage. Set 01 is a limited sample.'
+ end
  from inserted i join qdata q on q.question_text=i.question_text
  returning question_id,item_code
 ),
