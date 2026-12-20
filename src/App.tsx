@@ -19,6 +19,7 @@ export default function App() {
   const [examCounts, setExamCounts] = useState<Record<string, number>>({ JAMB: 0, WAEC: 0, NECO: 0 })
   const [subjectRows, setSubjectRows] = useState<{ name: string; score: number | null; color: string }[]>([])
   const [authOpen, setAuthOpen] = useState(false)
+  const [isSignUp, setIsSignUp] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
   const [active, setActive] = useState('Overview')
   const [notice, setNotice] = useState('')
@@ -60,15 +61,16 @@ export default function App() {
   }
   async function signIn(e: FormEvent) {
     e.preventDefault()
-    if (!supabase) { setNotice('Supabase is not configured yet. Add your project URL and anon key to the deployment environment.'); return }
+    if (!supabase) { setNotice('Supabase is not configured yet. Add your project URL and publishable key to the deployment environment.'); return }
     setLoading(true)
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     setLoading(false)
     if (error) setNotice(error.message)
     else { setAuthOpen(false); setNotice('Welcome back!') }
   }
-  async function signUp() {
-    if (!supabase) { setNotice('Supabase is not configured yet. Add your project URL and anon key to the deployment environment.'); return }
+  async function signUp(e: FormEvent) {
+    e.preventDefault()
+    if (!supabase) { setNotice('Supabase is not configured yet. Add your project URL and publishable key to the deployment environment.'); return }
     setLoading(true)
     const { error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: fullName.trim() } } })
     setLoading(false)
@@ -98,7 +100,7 @@ export default function App() {
         <footer className="footer">© {new Date().getFullYear()} TutorGem <span>Made for the next generation of achievers.</span></footer>
       </div>
     </main>
-    {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><form className="auth-modal" onSubmit={signIn} onClick={e => e.stopPropagation()}><button type="button" className="modal-close" onClick={() => setAuthOpen(false)}><X/></button><div className="brand-mark modal-mark"><GraduationCap/></div><h2>Welcome to TutorGem</h2><p>Sign in and continue your learning journey.</p><label className="signup-name">Full name<input type="text" required value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your full name"/></label><label>Email address<input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" required minLength={6} value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password"/></label><button className="hero-cta full-button" disabled={loading}>{loading ? 'Please wait…' : 'Sign in'} <ArrowRight size={16}/></button><button type="button" className="text-action signup-link" onClick={signUp}>Create a student account</button>{notice && <div className="notice">{notice}</div>}</form></div>}
+    {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><form className="auth-modal" onSubmit={isSignUp ? signUp : signIn} onClick={e => e.stopPropagation()}><button type="button" className="modal-close" onClick={() => setAuthOpen(false)}><X/></button><div className="brand-mark modal-mark"><GraduationCap/></div><h2>Welcome to TutorGem</h2><p>Sign in and continue your learning journey.</p>{isSignUp && <label className="signup-name">Full name<input type="text" required value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your full name"/></label>}<label>Email address<input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" required minLength={6} value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password"/></label><button className="hero-cta full-button" disabled={loading}>{loading ? 'Please wait…' : isSignUp ? 'Create account' : 'Sign in'} <ArrowRight size={16}/></button><button type="button" className="text-action signup-link" onClick={() => setIsSignUp(value => !value)}>{isSignUp ? 'Already have an account? Sign in' : 'Create a student account'}</button>{notice && <div className="notice">{notice}</div>}</form></div>}
     {notice && !authOpen && <div className="toast" onClick={() => setNotice('')}>{notice}</div>}
     {!isSupabaseConfigured && <div className="config-hint">Preview mode · Connect Supabase to enable student accounts and live data</div>}
   </div>
