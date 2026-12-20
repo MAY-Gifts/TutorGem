@@ -116,7 +116,17 @@ export default function ExamExperience({ client, initialPractice = false, onMess
       user_id: userData.user.id, exam_id: exam.id, exam_title: exam.title, exam_type: exam.exam_type,
       total_questions: loaded.length, status: 'in_progress', score: 0, correct_answers: 0
     }).select('id').single()
-    if (attemptError || !attempt) { onMessage(attemptError?.message || 'Could not start this examination.'); setSubmitting(false); return }
+    if (attemptError || !attempt) {
+      setSubmitting(false)
+      if (attemptError?.code === '23505') {
+        setCheckingAttempt(true)
+        await restoreLatestAttempt()
+        onMessage('You already have an unfinished examination. We have restored it for you.')
+        return
+      }
+      onMessage(attemptError?.message || 'Could not start this examination.')
+      return
+    }
     setQuestions(loaded)
     setActiveExam(exam)
     setAttemptId(attempt.id)
