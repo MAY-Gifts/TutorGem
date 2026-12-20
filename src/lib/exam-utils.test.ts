@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildAnswerSheet,
+  countAnsweredAnswers,
+  getRemainingSeconds,
+  getSaveableAnswers,
+  isCompleteAnswerSheet,
+} from './exam-utils'
+
+const questions = [{ id: 'q1' }, { id: 'q2' }, { id: 'q3' }]
+
+describe('CBT answer persistence helpers', () => {
+  it('creates a complete answer sheet and represents unanswered questions as null', () => {
+    expect(buildAnswerSheet(questions, { q1: 2, q2: null })).toEqual([
+      { question_id: 'q1', selected_option: 2 },
+      { question_id: 'q2', selected_option: null },
+      { question_id: 'q3', selected_option: null },
+    ])
+  })
+
+  it('autosaves explicitly cleared answers but excludes untouched questions', () => {
+    expect(getSaveableAnswers(questions, { q1: 1, q2: null })).toEqual([
+      { question_id: 'q1', selected_option: 1 },
+      { question_id: 'q2', selected_option: null },
+    ])
+  })
+
+  it('counts only selected options as answered', () => {
+    expect(countAnsweredAnswers({ q1: 0, q2: null, q3: 3, q4: undefined })).toBe(2)
+  })
+
+  it('restores the remaining time from the original start timestamp', () => {
+    const now = Date.parse('2026-12-20T12:05:30.000Z')
+    expect(getRemainingSeconds('2026-12-20T12:00:00.000Z', 30, now)).toBe(1470)
+  })
+
+  it('never returns negative time and fails closed for invalid timestamps', () => {
+    expect(getRemainingSeconds('2026-12-20T11:00:00.000Z', 30, Date.parse('2026-12-20T12:00:00.000Z'))).toBe(0)
+    expect(getRemainingSeconds('not-a-date', 30, Date.now())).toBe(0)
+  })
+
+  it('accepts a full answer sheet with unanswered questions', () => {
+    expect(isCompleteAnswerSheet(buildAnswerSheet(questions, { q1: 0 }), ['q1', 'q2', 'q3'])).toBe(true)
+  })
+
+  it('rejects missing, duplicate, foreign, and out-of-range answers', () => {
+    expect(isCompleteAnswerSheet([{ question_id: 'q1', selected_option: 0 }], ['q1', 'q2'])).toBe(false)
+    expect(isCompleteAnswerSheet([
+      { question_id: 'q1', selected_option: 0 },
+      { question_id: 'q1', selected_option: 1 },
+    ], ['q1', 'q2'])).toBe(false)
+    expect(isCompleteAnswerSheet([
+      { question_id: 'q1', selected_option: 0 },
+      { question_id: 'foreign', selected_option: 1 },
+    ], ['q1', 'q2'])).toBe(false)
+    expect(isCompleteAnswerSheet([
+      { question_id: 'q1', selected_option: 4 },
+      { question_id: 'q2', selected_option: null },
+    ], ['q1', 'q2'])).toBe(false)
+  })
+})
