@@ -1,0 +1,87 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Activity, ArrowRight, Award, BookOpen, Bookmark, Brain, CalendarDays, CheckCircle2, ChevronRight, Clock3, GraduationCap, Home, LogOut, Menu, Search, Settings, Sparkles, Target, TrendingUp, Trophy, X } from 'lucide-react'
+import { isSupabaseConfigured, supabase } from './lib/supabase'
+
+type Profile = { full_name?: string | null; role?: string }
+const exams = [
+  { name: 'JAMB', full: 'Joint Admissions & Matriculation Board', color: 'jamb', mark: 'JAMB', subjects: 'Science, Arts & Commercial', detail: 'UTME practice' },
+  { name: 'WAEC', full: 'West African Examinations Council', color: 'waec', mark: 'WAEC', subjects: 'Senior Secondary Certificate', detail: 'WASSCE practice' },
+  { name: 'NECO', full: 'National Examinations Council', color: 'neco', mark: 'NECO', subjects: 'Senior Secondary Certificate', detail: 'SSCE practice' }
+]
+const stats = [{ label: 'Questions Practised', value: '1,248', icon: BookOpen, trend: '+12% this week' }, { label: 'Study Streak', value: '7 days', icon: Activity, trend: 'Keep it going!' }, { label: 'Average Score', value: '78%', icon: Trophy, trend: '+5% this month' }, { label: 'Topics Mastered', value: '24', icon: GraduationCap, trend: 'Across 5 subjects' }]
+const subjects = [{ name: 'Mathematics', score: 82, color: 'blue' }, { name: 'English Language', score: 74, color: 'purple' }, { name: 'Biology', score: 91, color: 'green' }]
+export default function App() {
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [authOpen, setAuthOpen] = useState(false)
+  const [mobileNav, setMobileNav] = useState(false)
+  const [active, setActive] = useState('Overview')
+  const [notice, setNotice] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [goal, setGoal] = useState(65)
+  const greeting = useMemo(() => new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening', [])
+  useEffect(() => {
+    if (!supabase) return
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session) loadProfile()
+    })
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) loadProfile()
+      else setProfile(null)
+    })
+    return () => listener.subscription.unsubscribe()
+  }, [])
+  async function loadProfile() {
+    if (!supabase) return
+    const { data: userData } = await supabase.auth.getUser()
+    if (!userData.user) return
+    const { data } = await supabase.from('profiles').select('full_name, role').eq('id', userData.user.id).maybeSingle()
+    setProfile(data ?? { full_name: userData.user.email?.split('@')[0] })
+  }
+  async function signIn(e: React.FormEvent) {
+    e.preventDefault()
+    if (!supabase) { setNotice('Supabase is not configured yet. Add your project URL and anon key to the deployment environment.'); return }
+    setLoading(true)
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    setLoading(false)
+    if (error) setNotice(error.message)
+    else { setAuthOpen(false); setNotice('Welcome back!') }
+  }
+  async function signUp(e: React.FormEvent) {
+    e.preventDefault()
+    if (!supabase) { setNotice('Supabase is not configured yet. Add your project URL and anon key to the deployment environment.'); return }
+    setLoading(true)
+    const { error } = await supabase.auth.signUp({ email, password })
+    setLoading(false)
+    setNotice(error ? error.message : 'Account created. Check your email if confirmation is enabled.')
+  }
+  async function signOut() { await supabase?.auth.signOut(); setProfile(null) }
+  const nav = [{ label: 'Overview', icon: Home }, { label: 'Exams', icon: GraduationCap }, { label: 'Subjects', icon: BookOpen }, { label: 'Practice', icon: Brain }, { label: 'Saved Questions', icon: Bookmark }, { label: 'My Progress', icon: TrendingUp }]
+  return <div className="app-shell">
+    <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
+      <div className="brand"><div className="brand-mark"><GraduationCap size={24}/></div><div><strong>TutorGem</strong><small>LEARN • PRACTISE • EXCEL</small></div><button className="close-nav" onClick={() => setMobileNav(false)}><X/></button></div>
+      <div className="nav-caption">LEARNING SPACE</div>
+      <nav>{nav.map(item => <button key={item.label} className={active === item.label ? 'nav-item selected' : 'nav-item'} onClick={() => { setActive(item.label); setMobileNav(false) }}><item.icon size={18}/><span>{item.label}</span>{item.label === 'Practice' && <span className="nav-dot"/>}</button>)}</nav>
+      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><Sparkles size={18}/></div><strong>Ready to level up?</strong><p>Small steps every day lead to big results.</p><button onClick={() => setActive('Practice')}>Start practising <ArrowRight size={14}/></button></div><button className="nav-item"><Settings size={18}/> Settings</button><div className="sidebar-foot">A product of KOASTA Technologies</div></div>
+    </aside>
+    {mobileNav && <button className="scrim" onClick={() => setMobileNav(false)} aria-label="Close menu"/>}
+    <main className="main-area">
+      <header className="topbar"><button className="menu-button" onClick={() => setMobileNav(true)}><Menu/></button><div className="breadcrumb">Learning space <ChevronRight size={14}/> <b>{active}</b></div><div className="top-actions"><button className="icon-button" aria-label="Search"><Search size={19}/></button><div className="avatar">{profile?.full_name?.[0]?.toUpperCase() || 'S'}</div><div className="profile-label"><b>{profile?.full_name || 'Student'}</b><small>{profile ? 'Your learning space' : 'Guest account'}</small></div>{profile ? <button className="sign-in-link" onClick={signOut}><LogOut size={16}/> Sign out</button> : <button className="sign-in-link" onClick={() => setAuthOpen(true)}>Sign in</button>}</div></header>
+      <div className="content">
+        {active === 'Overview' ? <>
+          <section className="welcome-row"><div><div className="eyebrow"><span/> YOUR LEARNING JOURNEY</div><h1>{greeting}, {profile?.full_name?.split(' ')[0] || 'Champion'}! <span>👋</span></h1><p>Every question you practise brings you one step closer to your goals.</p></div><button className="date-pill"><CalendarDays size={16}/> {new Intl.DateTimeFormat('en-NG', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date())}</button></section>
+          <section className="hero"><div className="hero-copy"><div className="hero-tag"><Sparkles size={14}/> YOUR FUTURE STARTS HERE</div><h2>Prepare smarter.<br/><span>Achieve more.</span></h2><p>Build confidence, master your subjects and walk into every exam ready.</p><button className="hero-cta" onClick={() => setActive('Practice')}>Continue learning <ArrowRight size={17}/></button></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="book-stack"><div className="book book-a"/><div className="book book-b"/><div className="book book-c"/><div className="book-cap"><GraduationCap size={58}/></div></div><div className="float-star star-a">✦</div><div className="float-star star-b">✧</div><div className="float-note"><Target size={17}/> Dream big. Study smart.</div></div></section>
+          <section className="goal-stats"><article className="goal-card"><div className="card-heading"><div><span className="section-kicker">DAILY FOCUS</span><h3>Today's goal</h3></div><span className="goal-date">Keep going!</span></div><div className="goal-body"><div className="progress-ring" style={{'--progress': goal} as React.CSSProperties}><div><strong>{goal}%</strong><small>completed</small></div></div><div className="goal-text"><b>You're building a great habit!</b><p>Complete 20 practice questions today to keep your learning streak alive.</p><div className="goal-track"><span style={{width: goal + '%'}}/></div><small>{Math.round(goal * 20 / 100)} of 20 questions completed</small></div></div><button className="text-action" onClick={() => setGoal(Math.min(100, goal + 10))}>Update today's progress <ArrowRight size={15}/></button></article><div className="stats-grid">{stats.map(s => <article className="stat-card" key={s.label}><div className="stat-top"><span>{s.label}</span><div className="stat-icon"><s.icon size={18}/></div></div><strong>{s.value}</strong><small>{s.trend}</small></article>)}</div></section>
+          <section className="section-block"><div className="section-heading"><div><span className="section-kicker">CHOOSE YOUR PATH</span><h3>Explore examinations</h3><p>Focused preparation for the exams that shape your future.</p></div><button className="text-action" onClick={() => setActive('Exams')}>View all exams <ArrowRight size={15}/></button></div><div className="exam-grid">{exams.map(exam => <article className={`exam-card ${exam.color}`} key={exam.name}><div className="exam-top"><div className="exam-logo">{exam.mark}</div><span className="exam-arrow"><ArrowRight size={17}/></span></div><h4>{exam.name}</h4><p className="exam-full">{exam.full}</p><div className="exam-bottom"><span>{exam.detail}</span><span>{exam.subjects}</span></div><button className="exam-hit" onClick={() => setActive('Exams')} aria-label={`Explore ${exam.name}`}/></article>)}</div></section>
+          <section className="lower-grid"><article className="panel performance"><div className="panel-heading"><div><span className="section-kicker">YOUR GROWTH</span><h3>Subject performance</h3></div><button className="dots">•••</button></div>{subjects.map(s => <div className="subject-row" key={s.name}><div className="subject-meta"><b>{s.name}</b><strong>{s.score}%</strong></div><div className="subject-track"><span className={s.color} style={{width:s.score+'%'}}/></div></div>)}</article><article className="panel tip-panel"><div className="tip-icon"><Brain size={21}/></div><span className="section-kicker">GEM OF THE DAY</span><h3>Learn a little.<br/>Every single day.</h3><p>Consistency beats cramming. A focused 30-minute study session today can make tomorrow's revision much easier.</p><button className="text-action" onClick={() => setActive('Practice')}>Put it into practice <ArrowRight size={15}/></button></article></section>
+          <section className="section-block continue"><div className="section-heading"><div><span className="section-kicker">PICK UP WHERE YOU LEFT OFF</span><h3>Continue practising</h3></div><button className="text-action" onClick={() => setActive('Practice')}>Browse practice <ArrowRight size={15}/></button></div><div className="practice-row"><div className="practice-symbol"><BookOpen/></div><div className="practice-info"><b>Mathematics · Algebra</b><span>12 questions • Estimated 15 minutes</span></div><div className="practice-progress"><span>Last score</span><b>80%</b></div><button className="round-arrow" onClick={() => setActive('Practice')}><ArrowRight/></button></div></section>
+        </> : <section className="empty-section"><div className="empty-icon"><BookOpen size={30}/></div><span className="section-kicker">TUTORGEM LEARNING SPACE</span><h2>{active}</h2><p>This learning area is being connected to your examination library and student records.</p><button className="hero-cta" onClick={() => setActive('Overview')}>Back to overview <ArrowRight size={16}/></button></section>}
+        <footer className="footer">© {new Date().getFullYear()} TutorGem <span>Made for the next generation of achievers.</span></footer>
+      </div>
+    </main>
+    {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><form className="auth-modal" onSubmit={signIn} onClick={e => e.stopPropagation()}><button type="button" className="modal-close" onClick={() => setAuthOpen(false)}><X/></button><div className="brand-mark modal-mark"><GraduationCap/></div><h2>Welcome to TutorGem</h2><p>Sign in and continue your learning journey.</p><label>Email address<input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" required minLength={6} value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password"/></label><button className="hero-cta full-button" disabled={loading}>{loading ? 'Please wait…' : 'Sign in'} <ArrowRight size={16}/></button><button type="button" className="text-action signup-link" onClick={signUp}>Create a student account</button>{notice && <div className="notice">{notice}</div>}</form></div>}
+    {notice && !authOpen && <div className="toast" onClick={() => setNotice('')}>{notice}</div>}
+    {!isSupabaseConfigured && <div className="config-hint">Preview mode · Connect Supabase to enable student accounts and live data</div>}
+  </div>
+}
