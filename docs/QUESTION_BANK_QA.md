@@ -161,6 +161,7 @@ The additional 100 items extend coverage across chemical combination and stoichi
 - A partial unique index allows only one `in_progress` attempt per student, including across tabs and devices.
 - If a concurrent start is rejected by that index, the client reloads the existing attempt instead of creating another.
 - Final grading runs inside a database transaction and locks the attempt row, preventing two concurrent submissions from racing or changing the marked answer sheet.
+- A recently finalized result can be safely fetched again after a browser refresh or lost response; the database returns the stored result and review without grading or changing answers again. The CBT restores recent results for a short recovery window.
 - The finalization RPC is executable only by the Supabase service role; `anon` and `authenticated` execution were verified as denied.
 - If a student returns after the deadline, the grader ignores new client-supplied answers and marks only the last persisted answer sheet. The autosave endpoint does not prematurely close an expired attempt.
 
@@ -171,7 +172,7 @@ The additional 100 items extend coverage across chemical combination and stoichi
 - `finalize_exam_attempt`: live database function; missing-attempt path and execute privileges verified.
 - `exam_attempts_one_in_progress_per_user_uidx`: created and verified on the live database.
 - At the time of this check, the live database had no student exam attempts or answer rows. Therefore, the complete student journey has not yet been exercised against a real authenticated attempt.
-- Transactional database tests were run inside rolled-back transactions: a 50-question normal submission with all correct answers returned 50/50 (100%); an expired attempt with only one correct saved answer returned 1/50 (2%) even when the test request supplied a fully correct late answer sheet. This confirms the expired path uses persisted answers and does not accept late changes. Test rows were rolled back and verified absent.
+- Transactional database tests were run inside rolled-back transactions: a 50-question normal submission with all correct answers returned 50/50 (100%); an expired attempt with only one correct saved answer returned 1/50 (2%) even when the test request supplied a fully correct late answer sheet; and a retry after finalization returned the original 100% result without regrading. This confirms late answers are ignored and committed results are idempotently recoverable. Test rows were rolled back and verified absent.
 
 ### Required end-to-end checks before release
 
