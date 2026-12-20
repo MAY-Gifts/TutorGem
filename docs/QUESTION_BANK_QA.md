@@ -233,3 +233,13 @@ Do not mark CBT reliability fully verified until these checks pass with a real t
 - Added explicit tests at one millisecond before, exactly at, and one millisecond after the configured deadline.
 - Added a fractional-minute duration test to verify conversion to whole seconds is consistent.
 - These tests protect the client countdown from accidentally granting an extra second or drifting at the exact deadline.
+
+### Finalized-attempt result recovery RLS — 20 December 2026
+
+- Fixed a result-recovery edge case: when an administrator unpublishes an exam after a student completes it, the student can still load the exam, its linked questions, and answer-review content for their own `submitted` or `expired` attempt.
+- The consolidated SELECT policies on `exams`, `exam_questions`, and `questions` now allow access only when the authenticated user owns an attempt for that exam in `in_progress`, `submitted`, or `expired` status. Published content and admin access retain their existing behavior.
+- Live RLS verification with a transaction-scoped synthetic completed attempt returned 1 own exam, 50 own exam links, and 50 own questions while the exam was unpublished.
+- A second transaction using a different authenticated user returned 0 exams, 0 links, and 0 questions.
+- Both verification transactions were rolled back; no synthetic attempts or publication changes were retained.
+- Live migration version: `20261220192507`; matching migration file is committed in `supabase/migrations/`.
+- Browser-level result recovery still requires a real authenticated student journey.
