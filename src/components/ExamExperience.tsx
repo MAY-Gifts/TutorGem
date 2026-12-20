@@ -213,6 +213,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
             body: { attempt_id: attemptId, answers: pendingAnswers, current_question_index: current }
           })
           if (!saveError && !saveData?.error) {
+            progressFlushed = true
             if (saveSequence === saveSequenceRef.current) setSaveState('saved')
             break
           }
