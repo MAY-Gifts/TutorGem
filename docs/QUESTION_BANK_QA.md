@@ -113,4 +113,5 @@ The corresponding live question records and private answer keys/explanations wer
 | Subject | Initial structural check | Syllabus/content review |
 |---|---|---|
 | Use of English | Passed with targeted fixes applied | In progress |
-| Biology | Passed with five duplicate replacements | In progress |\n| Remaining 23 JAMB subjects | Baseline integrity check passed | Not yet audited |
+| Biology | Passed with five duplicate replacements | In progress |
+| Remaining 23 JAMB subjects | Baseline integrity check passed | Not yet audited |
