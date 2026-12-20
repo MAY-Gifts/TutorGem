@@ -41,6 +41,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   const [showReview, setShowReview] = useState(false)
   const [instructionsOpen, setInstructionsOpen] = useState<Exam | null>(null)
   const submitRef = useRef<() => void>(() => {})
+  const submitLockRef = useRef(false)
   const saveTimerRef = useRef<ReturnType<typeof window.setTimeout> | null>(null)
   const savePromiseRef = useRef<Promise<void> | null>(null)
   const saveSequenceRef = useRef(0)
@@ -192,24 +193,37 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   }
 
   async function submitExam() {
-    if (!activeExam || !attemptId || submitting || result) return
+    if (!activeExam || !attemptId || submitLockRef.current || submitting || result) return
+    submitLockRef.current = true
     setSubmitting(true)
-    if (saveTimerRef.current) { window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
-    if (savePromiseRef.current) await savePromiseRef.current.catch(() => {})
-    const answerSheet = buildAnswerSheet(questions, answers)
-    if (!isCompleteAnswerSheet(answerSheet, questions.map(question => question.id))) {
-      onMessage('The answer sheet could not be validated. Your saved progress remains available.')
+    try {
+      if (saveTimerRef.current) { window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
+      if (savePromiseRef.current) await savePromiseRef.current.catch(() => {})
+      const answerSheet = buildAnswerSheet(questions, answers)
+      if (!isCompleteAnswerSheet(answerSheet, questions.map(question => question.id))) {
+        onMessage('The answer sheet could not be validated. Your saved progress remains available.')
+        submitLockRef.current = false
+        setSubmitting(false)
+        return
+      }
+      rememberPendingResult(attemptId)
+      const { data, error } = await client.functions.invoke('grade-exam-attempt', { body: { attempt_id: attemptId, answers: answerSheet } })
+      if (error || data?.error || !data?.result) {
+        onMessage(data?.error || error?.message || 'Could not grade this attempt. Your saved progress remains available.')
+        submitLockRef.current = false
+        setSubmitting(false)
+        return
+      }
+      setResult(data.result)
+      setReview(data.review || [])
+      setConfirmSubmit(false)
+      setSaveState('saved')
       setSubmitting(false)
-      return
+    } catch (error) {
+      onMessage(error instanceof Error ? error.message : 'Could not submit this examination. Your saved progress remains available.')
+      submitLockRef.current = false
+      setSubmitting(false)
     }
-    rememberPendingResult(attemptId)
-    const { data, error } = await client.functions.invoke('grade-exam-attempt', { body: { attempt_id: attemptId, answers: answerSheet } })
-    if (error || data?.error) { onMessage(data?.error || error?.message || 'Could not grade this attempt. Your saved progress remains available.'); setSubmitting(false); return }
-    setResult(data.result)
-    setReview(data.review || [])
-    setConfirmSubmit(false)
-    setSaveState('saved')
-    setSubmitting(false)
   }
   submitRef.current = () => { void submitExam() }
 
