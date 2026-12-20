@@ -3,6 +3,7 @@ import {
   buildAnswerSheet,
   countAnsweredAnswers,
   getRemainingSeconds,
+  getRemainingSecondsUntil,
   getSafeQuestionIndex,
   getSaveableAnswers,
   isCompleteAnswerSheet,
@@ -219,5 +220,20 @@ describe('per-attempt answer-option ordering', () => {
     expect(orderQuestionOptions(questions, null)).toEqual(questions)
     expect(orderQuestionOptions(questions, { q1: [0, 0, 2, 3] })).toEqual(questions)
     expect(toDisplayOptionIndex('q1', 2, { q1: [0, 0, 2, 3] })).toBe(2)
+  })
+})
+
+describe('absolute CBT deadline countdown', () => {
+  it('uses the absolute deadline after delayed browser timer callbacks', () => {
+    const deadline = new Date('2026-12-20T12:10:00.000Z')
+    expect(getRemainingSecondsUntil(deadline, new Date('2026-12-20T12:09:58.500Z').getTime())).toBe(2)
+    // A suspended tab must report expiry on its first resumed tick.
+    expect(getRemainingSecondsUntil(deadline, new Date('2026-12-20T12:13:00.000Z').getTime())).toBe(0)
+  })
+
+  it('never returns a negative or non-finite countdown', () => {
+    expect(getRemainingSecondsUntil(1000, 2000)).toBe(0)
+    expect(getRemainingSecondsUntil('not-a-date', 2000)).toBe(0)
+    expect(getRemainingSecondsUntil(5000, Number.NaN)).toBe(0)
   })
 })

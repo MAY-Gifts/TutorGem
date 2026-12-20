@@ -152,6 +152,14 @@ The additional 100 items extend coverage across chemical combination and stoichi
 
 ## CBT reliability — implementation and verification
 
+### Deadline clock regression hardening
+
+- The student countdown is derived from the attempt's absolute database-created deadline on each tick, rather than decrementing based on interval callback count.
+- If a browser tab is backgrounded or suspended, the next timer tick recalculates elapsed time and immediately triggers expiry when the deadline has passed.
+- Regression tests cover delayed callbacks, expired deadlines, invalid timestamps, and non-finite clock values.
+- Expired attempts restored after refresh now flow through the same submission lock and finalization path as ordinary timer expiry, avoiding a competing grading request.
+- This client-side countdown is a usability and reliability control; the server-side finalizer remains authoritative for deadline enforcement and late-answer handling.
+
 ### Implemented
 
 - Student answers autosave through the authenticated `save-exam-progress` Edge Function.

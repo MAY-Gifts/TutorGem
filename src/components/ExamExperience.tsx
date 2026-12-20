@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, FileText, Flag, GraduationCap, ListChecks, ShieldCheck, X, XCircle } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { buildAnswerSheet, countAnsweredAnswers, getRemainingSeconds, getSaveableAnswers, getSafeQuestionIndex, isCompleteAnswerSheet, mapCanonicalAnswersToDisplay, mapReviewOptionsToDisplay, orderQuestionOptions, orderQuestionsByIds, type QuestionOptionOrder } from '../lib/exam-utils'
+import { buildAnswerSheet, countAnsweredAnswers, getRemainingSeconds, getSaveableAnswers, getSafeQuestionIndex, getRemainingSecondsUntil, isCompleteAnswerSheet, mapCanonicalAnswersToDisplay, mapReviewOptionsToDisplay, orderQuestionOptions, orderQuestionsByIds, type QuestionOptionOrder } from '../lib/exam-utils'
 
 type Exam = { id: string; title: string; exam_type: string; description: string | null; duration_minutes: number; total_questions: number; instructions: string | null }
 type Question = { id: string; question_text: string; options: string[]; topic: string | null; difficulty: string; question_image_url?: string | null; source_year?: number | null }
@@ -43,6 +43,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   const [instructionsOpen, setInstructionsOpen] = useState<Exam | null>(null)
   const submitRef = useRef<() => void>(() => {})
   const submitLockRef = useRef(false)
+  const deadlineRef = useRef<number | null>(null)
   const saveTimerRef = useRef<ReturnType<typeof window.setTimeout> | null>(null)
   const savePromiseRef = useRef<Promise<void> | null>(null)
   const saveSequenceRef = useRef(0)
@@ -132,6 +133,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     }
     const restored = mapCanonicalAnswersToDisplay(savedRows || [], (attempt.question_option_order || {}) as QuestionOptionOrder)
     const remaining = getRemainingSeconds(attempt.started_at, exam.duration_minutes)
+    deadlineRef.current = new Date(attempt.started_at).getTime() + Math.max(0, Math.floor(exam.duration_minutes * 60)) * 1000
 
     skipNextAutosaveRef.current = true
     setOptionOrders((attempt.question_option_order || {}) as QuestionOptionOrder)
@@ -145,17 +147,9 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     setSaveState(Object.keys(restored).length ? 'saved' : 'idle')
     onMessage('Your unfinished examination has been restored. You can continue where you left off.')
 
-    if (remaining === 0) {
-      rememberPendingResult(attempt.id)
-      const { data, error: gradeError } = await client.functions.invoke('grade-exam-attempt', {
-        body: { attempt_id: attempt.id, answers: buildAnswerSheet(loaded, restored) }
-      })
-      if (!gradeError && data?.result) {
-        setResult(data.result); setReview(mapReviewOptionsToDisplay(data.review || [], (attempt.question_option_order || {}) as QuestionOptionOrder))
-      } else {
-        onMessage(data?.error || gradeError?.message || 'The expired examination could not be finalized.')
-      }
-    }
+    // If the restored attempt is already past its deadline, the absolute
+    // countdown effect submits it through the same locked submit path as a
+    // normal timer expiry. Avoid a second independent grading request here.
     } finally {
       setCheckingAttempt(false)
     }
@@ -200,6 +194,7 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     setCurrent(0)
     // Anchor the countdown to the database-created attempt timestamp so
     // request/response latency cannot grant extra examination time.
+    deadlineRef.current = new Date(attempt.started_at).getTime() + Math.max(0, Math.floor(exam.duration_minutes * 60)) * 1000
     setSecondsLeft(getRemainingSeconds(attempt.started_at, exam.duration_minutes))
     setSaveState('idle')
     setResult(null); setReview([]); setShowReview(false)
@@ -323,21 +318,25 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   }, [answers, activeExam, attemptId, questions, result, current])
 
   useEffect(() => {
-    if (!activeExam || result || secondsLeft <= 0) return
-    const timer = window.setInterval(() => {
-      if (secondsLeft <= 1) {
+    if (!activeExam || !attemptId || result || deadlineRef.current === null) return
+    // Recalculate from the absolute deadline on every tick. A decrementing
+    // interval can drift when a browser tab is backgrounded or suspended.
+    const updateCountdown = () => {
+      const remaining = getRemainingSecondsUntil(deadlineRef.current as number)
+      setSecondsLeft(remaining)
+      if (remaining <= 0) {
         window.clearInterval(timer)
-        setSecondsLeft(0)
         submitRef.current()
-        return
       }
-      setSecondsLeft(value => Math.max(0, value - 1))
-    }, 1000)
+    }
+    const timer = window.setInterval(updateCountdown, 1000)
+    updateCountdown()
     return () => window.clearInterval(timer)
-  }, [activeExam, result, secondsLeft])
+  }, [activeExam, attemptId, result])
 
   function leaveExam() {
     submitLockRef.current = false
+    deadlineRef.current = null
     clearPendingResult()
     if (saveTimerRef.current) { window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
     setActiveExam(null); setQuestions([]); setOptionOrders({}); setAttemptId(null); setResult(null); setReview([]); setShowReview(false); setConfirmSubmit(false)
