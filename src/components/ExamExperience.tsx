@@ -65,13 +65,8 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   async function submitExam() {
     if (!activeExam || !attemptId || submitting || result) return
     setSubmitting(true)
-    const rows = questions.map(q => ({
-      attempt_id: attemptId, question_id: q.id, selected_option: answers[q.id] ?? null,
-      answered_at: answers[q.id] === undefined || answers[q.id] === null ? null : new Date().toISOString()
-    }))
-    const { error: answerError } = await client.from('attempt_answers').insert(rows)
-    if (answerError) { onMessage(answerError.message); setSubmitting(false); return }
-    const { data, error } = await client.functions.invoke('grade-exam-attempt', { body: { attempt_id: attemptId } })
+    const answerSheet = questions.map(q => ({ question_id: q.id, selected_option: answers[q.id] ?? null }))
+    const { data, error } = await client.functions.invoke('grade-exam-attempt', { body: { attempt_id: attemptId, answers: answerSheet } })
     if (error || data?.error) { onMessage(data?.error || error?.message || 'Could not grade this attempt.'); setSubmitting(false); return }
     setResult(data.result)
     setReview(data.review || [])
