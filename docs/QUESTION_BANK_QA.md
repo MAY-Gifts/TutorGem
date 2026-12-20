@@ -160,13 +160,15 @@ The additional 100 items extend coverage across chemical combination and stoichi
 - Interrupted attempts restore their saved answers and calculate remaining time from the original server-side start timestamp.
 - A partial unique index allows only one `in_progress` attempt per student, including across tabs and devices.
 - If a concurrent start is rejected by that index, the client reloads the existing attempt instead of creating another.
-- Final grading is guarded against duplicate finalization.
+- Final grading runs inside a database transaction and locks the attempt row, preventing two concurrent submissions from racing or changing the marked answer sheet.
+- The finalization RPC is executable only by the Supabase service role; `anon` and `authenticated` execution were verified as denied.
 - If a student returns after the deadline, the grader ignores new client-supplied answers and marks only the last persisted answer sheet. The autosave endpoint does not prematurely close an expired attempt.
 
 ### Live backend status
 
 - `save-exam-progress`: deployed, version 2.
-- `grade-exam-attempt`: deployed, version 6.
+- `grade-exam-attempt`: deployed, version 7; delegates finalization to the atomic database function.
+- `finalize_exam_attempt`: live database function; missing-attempt path and execute privileges verified.
 - `exam_attempts_one_in_progress_per_user_uidx`: created and verified on the live database.
 - At the time of this check, the live database had no student exam attempts or answer rows. Therefore, the complete student journey has not yet been exercised against a real authenticated attempt.
 
