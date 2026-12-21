@@ -126,10 +126,14 @@ Deno.serve(async (req: Request) => {
       const { data: provenance, error: provenanceError } = await admin.schema("private").from("question_provenance").select("question_id").in("question_id", ids);
       if (provenanceError || (provenance || []).length !== ids.length) return reply({ error: "Every exam question must have a provenance record before publication." }, 409);
       const { data: linkedQuestions, error: questionCheckError } = await admin.from("questions")
-        .select("id,exam_type,is_published").in("id", ids);
+        .select("id,exam_type,is_published,subject_id").in("id", ids);
       if (questionCheckError || (linkedQuestions || []).length !== ids.length) return reply({ error: "Could not validate all linked questions." }, 500);
       if ((linkedQuestions || []).some((question) => !question.is_published)) return reply({ error: "All linked questions must be published in the question bank." }, 400);
       if ((linkedQuestions || []).some((question) => question.exam_type !== exam.exam_type)) return reply({ error: "All questions must match the exam category." }, 400);
+      const linkedSubjectIds = [...new Set((linkedQuestions || []).map((question: any) => question.subject_id))];
+      const { data: linkedSubjects, error: linkedSubjectError } = await admin.from("subjects").select("id,is_active").in("id", linkedSubjectIds);
+      if (linkedSubjectError || (linkedSubjects || []).length !== linkedSubjectIds.length) return reply({ error: "Could not validate linked subjects." }, 500);
+      if ((linkedSubjects || []).some((subject: any) => !subject.is_active)) return reply({ error: "Reactivate every linked subject before publishing this examination." }, 409);
       const { error: publishError } = await admin.from("exams").update({ is_published: true, total_questions: ids.length }).eq("id", examId);
       if (publishError) return reply({ error: publishError.message }, 400);
     } else {
