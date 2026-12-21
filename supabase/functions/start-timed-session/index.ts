@@ -7,7 +7,7 @@ const shuffle = <T,>(items: T[]): T[] => { const out = [...items]; for (let i = 
 const dedupeByStem = (rows: any[]) => {
   const seen = new Set<string>();
   return rows.filter(row => {
-    const stem = String(row.question_text || '').trim().toLowerCase().replace(/\\s+/g, ' ');
+    const stem = String(row.question_text || '').trim().toLowerCase().replace(/\s+/g, ' ');
     const key = row.subject_id + '|' + stem;
     if (!stem || seen.has(key)) return false;
     seen.add(key);
@@ -111,7 +111,7 @@ Deno.serve(async (req: Request) => {
 
     const uniqueRows = dedupeByStem(rows);
     if (mode === "practice") {
-      if (uniqueRows.length < (count as number)) return json({ error: "There are not enough published questions across those subjects for this session. Choose more subjects or a smaller session." }, 400);
+      if (uniqueRows.length < (count as number)) return json({ error: "There are not enough unique published questions across those subjects for this session. Choose more subjects or a smaller session." }, 400);
       selected = balancedPick(uniqueRows, subjectIds, count as number);
     } else {
       const englishId = allSubjectIds[0];
