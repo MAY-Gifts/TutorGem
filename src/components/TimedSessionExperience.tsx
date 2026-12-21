@@ -120,6 +120,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
           ? client.from('exams').select('id,title,exam_type,duration_minutes,total_questions').eq('is_published', true).eq('exam_type', examType).order('title')
           : Promise.resolve({ data: [] as ExamSet[], error: null }),
       ]);
+      if (cancelled) return;
       if (examSetResult.error) { onMessage('Could not load published examination papers.'); setLoading(false); return; }
       const nextExamSets = (examSetResult.data || []) as ExamSet[];
       setExamSets(nextExamSets);
