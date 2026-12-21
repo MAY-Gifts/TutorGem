@@ -124,7 +124,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
   return <div className="public-home premium-home">
     <header className="public-nav premium-nav">
       <a className="public-brand" href="#home" aria-label="TutorGem home">
-        <span className="public-brand-mark"><GraduationCap size={22}/></span>
+        <span className="public-brand-mark"><img src="/tutorgem-logo.svg" alt=""/></span>
         <span><b>TutorGem</b><small>LEARN · PRACTISE · EXCEL</small></span>
       </a>
       <button className="public-mobile-toggle" onClick={() => setMobileOpen((value) => !value)} aria-label="Toggle navigation">{mobileOpen ? <X/> : <Menu/>}</button>
