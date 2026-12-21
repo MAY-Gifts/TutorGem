@@ -23,16 +23,16 @@ const vapidPublicKey = Deno.env.get('VAPID_PUBLIC_KEY')
 const vapidPrivateKey = Deno.env.get('VAPID_PRIVATE_KEY')
 const vapidSubject = Deno.env.get('VAPID_SUBJECT')
 
-if (!supabaseUrl || !serviceRoleKey) throw new Error('Supabase server credentials are missing.')
-if (!vapidPublicKey || !vapidPrivateKey || !vapidSubject) throw new Error('VAPID secrets are not configured.')
-
-const admin = createClient(supabaseUrl, serviceRoleKey, {
-  auth: { autoRefreshToken: false, persistSession: false }
-})
-
-webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey)
-
 Deno.serve(async request => {
+  if (!supabaseUrl || !serviceRoleKey || !vapidPublicKey || !vapidPrivateKey || !vapidSubject) {
+    console.error('Push delivery secrets are not configured.')
+    return Response.json({ error: 'Push delivery is not configured.' }, { status: 503 })
+  }
+
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false }
+  })
+  webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey)
   if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 })
 
   let payload: WebhookPayload
