@@ -13,8 +13,8 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false)
 
   useEffect(() => {
-    const dbClient = client
-    if (!dbClient) return
+    if (!client) return
+    const dbClient = client as SupabaseClient
     let cancelled = false
     async function loadPublicCatalogue() {
       const [{ data: subjectRows }, { count: questions }, ...examResults] = await Promise.all([
