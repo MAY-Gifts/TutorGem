@@ -6,7 +6,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 type Subject = { id: string; name: string; is_active: boolean }
 type Exam = { id: string; title: string; exam_type: string; duration_minutes: number; total_questions: number; is_published: boolean };
 type AdminQuestion = { id: string; subject_id: string; subject_name: string; exam_type: string; topic: string | null; question_text: string; options: string[]; correct_option: number; explanation: string; difficulty: string; is_published: boolean };
-type BankHealth = { subject_id: string; subject_name: string; jamb_unique: number; waec_unique: number; neco_unique: number }
+type BankHealth = { subject_id: string; subject_name: string; jamb_unique: number; waec_unique: number; neco_unique: number };
+type AdminUser = { id: string; full_name: string | null; email: string | null; role: string; exam_goal: string | null; created_at: string };
+type AdminActivity = { id: string; activity_type: string; label: string; exam_type: string; mode?: string; status: string; score: number | null; total_questions: number; created_at: string; submitted_at: string | null; full_name: string; email: string }
 type Props = { client: SupabaseClient; onMessage: (message: string) => void }
 
 const categories = ['JAMB', 'WAEC', 'NECO', 'POST_UTME', 'GENERAL']
@@ -20,7 +22,11 @@ export default function AdminStudio({ client, onMessage }: Props) {
   const [bulkJson, setBulkJson] = useState('')
   const [editingQuestionId, setEditingQuestionId] = useState('')
   const [bankHealth, setBankHealth] = useState<BankHealth[]>([])
-  const [tab, setTab] = useState<'subjects' | 'exams' | 'questions' | 'bank'>('subjects')
+  const [userRows, setUserRows] = useState<AdminUser[]>([])
+  const [activityRows, setActivityRows] = useState<AdminActivity[]>([])
+  const [canManageRoles, setCanManageRoles] = useState(false)
+  const [currentUserId, setCurrentUserId] = useState('')
+  const [tab, setTab] = useState<'subjects' | 'exams' | 'questions' | 'bank' | 'users' | 'activity'>('subjects')
   const [subjectName, setSubjectName] = useState('')
   const [subjectDescription, setSubjectDescription] = useState('')
   const [exam, setExam] = useState({ title: '', exam_type: 'JAMB', duration_minutes: '120', description: '', instructions: '' })
@@ -51,6 +57,27 @@ export default function AdminStudio({ client, onMessage }: Props) {
     if (data?.error) throw new Error(data.error)
     return data
   }
+  async function loadUsers() {
+    setLoading(true)
+    try { const result = await invoke({ action: 'list_users' }); setUserRows(result.users || []); setCanManageRoles(!!result.can_manage_roles); setCurrentUserId(result.current_user_id || '') }
+    catch (error) { onMessage(error instanceof Error ? error.message : 'Could not load users.') }
+    setLoading(false)
+  }
+  async function loadActivity() {
+    setLoading(true)
+    try { const result = await invoke({ action: 'list_activity' }); setActivityRows(result.activity || []) }
+    catch (error) { onMessage(error instanceof Error ? error.message : 'Could not load examination activity.') }
+    setLoading(false)
+  }
+  async function changeUserRole(item: AdminUser, role: string) {
+    if (!canManageRoles || item.id === currentUserId) return
+    if (!window.confirm(`Change ${item.full_name || item.email || 'this account'} to the ${role} role?`)) return
+    setBusy(true)
+    try { await invoke({ action: 'set_user_role', user_id: item.id, role }); onMessage('User role updated.'); await loadUsers() }
+    catch (error) { onMessage(error instanceof Error ? error.message : 'Could not update user role.') }
+    setBusy(false)
+  }
+
   async function createSubject(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
@@ -134,6 +161,8 @@ export default function AdminStudio({ client, onMessage }: Props) {
       <button className={tab === 'exams' ? 'active' : ''} onClick={() => setTab('exams')}>Exams</button>
       <button className={tab === 'questions' ? 'active' : ''} onClick={() => setTab('questions')}>Question bank</button>
       <button className={tab === 'bank' ? 'active' : ''} onClick={() => setTab('bank')}>Bank health</button>
+      <button className={tab === 'users' ? 'active' : ''} onClick={() => { setTab('users'); void loadUsers() }}>Users</button>
+      <button className={tab === 'activity' ? 'active' : ''} onClick={() => { setTab('activity'); void loadActivity() }}>Activity</button>
       <button className="admin-refresh" onClick={refresh} title="Refresh"><RefreshCw size={15}/></button>
     </div>
     {tab === 'subjects' && <div className="admin-columns">
@@ -156,6 +185,15 @@ export default function AdminStudio({ client, onMessage }: Props) {
         return <div className="admin-bank-health-row" key={row.subject_id}><b>{row.subject_name}</b>{cell(row.jamb_unique,jambTarget)}{cell(row.waec_unique,100)}{cell(row.neco_unique,100)}</div>;
       })}</div>}
       <p className="admin-footnote">Coverage is calculated from unique normalized question stems. A passing count does not replace subject-expert review of wording, syllabus alignment or answer accuracy.</p>
+    </div>}
+    {tab === 'users' && <div className="admin-list admin-users-panel">
+      <div className="admin-panel-heading"><div><span className="section-kicker">ACCOUNT MANAGEMENT</span><h3>Registered users</h3><p>Latest 100 profiles. Role changes are restricted to super administrators; self-promotion is blocked.</p></div><b>{userRows.length} accounts</b></div>
+      {loading ? <p className="data-empty">Loading users…</p> : userRows.map(item => <div className="admin-user-row" key={item.id}><div className="admin-user-copy"><b>{item.full_name || 'Unnamed student'}</b><small>{item.email || 'No email'} · Joined {new Date(item.created_at).toLocaleDateString()}</small></div><span className={item.role === 'super_admin' ? 'status-live' : 'status-draft'}>{item.role.replace('_',' ')}</span><select value={item.role} disabled={!canManageRoles || item.id === currentUserId || busy} onChange={e => void changeUserRole(item,e.target.value)}><option value="student">Student</option><option value="admin">Admin</option><option value="super_admin">Super Admin</option></select></div>)}
+      {!canManageRoles && <p className="admin-footnote">Your administrator role can view users but cannot change roles. Only a super administrator can assign or remove administrator access.</p>}
+    </div>}
+    {tab === 'activity' && <div className="admin-list admin-activity-panel">
+      <div className="admin-panel-heading"><div><span className="section-kicker">PLATFORM MONITORING</span><h3>Recent examination activity</h3><p>Latest completed and in-progress standard CBT attempts and timed practice sessions.</p></div><b>{activityRows.length} events</b></div>
+      {loading ? <p className="data-empty">Loading activity…</p> : activityRows.length ? activityRows.map(item => <div className="admin-activity-row" key={item.activity_type + item.id}><div className="admin-activity-kind">{item.activity_type === 'exam_attempt' ? 'CBT EXAM' : 'TIMED PRACTICE'}</div><div className="admin-activity-main"><b>{item.label}</b><small>{item.full_name} · {item.email} · {item.exam_type} · {item.status.replace('_',' ')}</small></div><div className="admin-activity-score"><b>{item.score === null ? '—' : `${Number(item.score).toFixed(1)}%`}</b><small>{item.total_questions} questions</small></div><time>{new Date(item.created_at).toLocaleString()}</time></div>) : <p className="data-empty">No examination activity recorded yet.</p>}
     </div>}
   </section>
 }
