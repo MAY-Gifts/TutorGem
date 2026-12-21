@@ -5,7 +5,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Subject = { id: string; name: string; is_active: boolean }
 type Exam = { id: string; title: string; exam_type: string; duration_minutes: number; total_questions: number; is_published: boolean };
-type AdminQuestion = { id: string; subject_id: string; subject_name: string; exam_type: string; topic: string | null; question_text: string; options: string[]; correct_option: number; explanation: string; difficulty: string; is_published: boolean }
+type AdminQuestion = { id: string; subject_id: string; subject_name: string; exam_type: string; topic: string | null; question_text: string; options: string[]; correct_option: number; explanation: string; difficulty: string; is_published: boolean };
+type BankHealth = { subject_id: string; subject_name: string; jamb_unique: number; waec_unique: number; neco_unique: number }
 type Props = { client: SupabaseClient; onMessage: (message: string) => void }
 
 const categories = ['JAMB', 'WAEC', 'NECO', 'POST_UTME', 'GENERAL']
@@ -18,7 +19,8 @@ export default function AdminStudio({ client, onMessage }: Props) {
   const [questionSearch, setQuestionSearch] = useState('')
   const [bulkJson, setBulkJson] = useState('')
   const [editingQuestionId, setEditingQuestionId] = useState('')
-  const [tab, setTab] = useState<'subjects' | 'exams' | 'questions'>('subjects')
+  const [bankHealth, setBankHealth] = useState<BankHealth[]>([])
+  const [tab, setTab] = useState<'subjects' | 'exams' | 'questions' | 'bank'>('subjects')
   const [subjectName, setSubjectName] = useState('')
   const [subjectDescription, setSubjectDescription] = useState('')
   const [exam, setExam] = useState({ title: '', exam_type: 'JAMB', duration_minutes: '120', description: '', instructions: '' })
@@ -28,15 +30,17 @@ export default function AdminStudio({ client, onMessage }: Props) {
 
   async function refresh() {
     setLoading(true)
-    const [{ data: subjectRows, error: subjectError }, { data: examRows, error: examError }, { data: questionData, error: questionError }] = await Promise.all([
+    const [{ data: subjectRows, error: subjectError }, { data: examRows, error: examError }, { data: questionData, error: questionError }, { data: healthRows, error: healthError }] = await Promise.all([
       client.from('subjects').select('id,name,is_active').order('sort_order').order('name'),
       client.from('exams').select('id,title,exam_type,duration_minutes,total_questions,is_published').order('created_at', { ascending: false }),
-      client.functions.invoke('admin-content', { body: { action: 'list_questions', limit: 100 } })
+      client.functions.invoke('admin-content', { body: { action: 'list_questions', limit: 100 } }),
+      client.rpc('get_question_bank_health')
     ])
-    if (subjectError || examError || questionError) onMessage(subjectError?.message || examError?.message || questionError?.message || 'Could not load content.')
+    if (subjectError || examError || questionError || healthError) onMessage(subjectError?.message || examError?.message || questionError?.message || healthError?.message || 'Could not load content.')
     setSubjects(subjectRows || [])
     setExams(examRows || [])
     setQuestionRows((questionData?.questions || []) as AdminQuestion[])
+    setBankHealth((healthRows || []) as BankHealth[])
     setLoading(false)
   }
   useEffect(() => { void refresh() }, [])
@@ -129,6 +133,7 @@ export default function AdminStudio({ client, onMessage }: Props) {
       <button className={tab === 'subjects' ? 'active' : ''} onClick={() => setTab('subjects')}>Subjects</button>
       <button className={tab === 'exams' ? 'active' : ''} onClick={() => setTab('exams')}>Exams</button>
       <button className={tab === 'questions' ? 'active' : ''} onClick={() => setTab('questions')}>Question bank</button>
+      <button className={tab === 'bank' ? 'active' : ''} onClick={() => setTab('bank')}>Bank health</button>
       <button className="admin-refresh" onClick={refresh} title="Refresh"><RefreshCw size={15}/></button>
     </div>
     {tab === 'subjects' && <div className="admin-columns">
@@ -142,6 +147,15 @@ export default function AdminStudio({ client, onMessage }: Props) {
     {tab === 'questions' && <div className="admin-columns question-layout">
       <form className="admin-form question-form" onSubmit={createQuestion}><h3><Plus size={17}/> {editingQuestionId ? 'Edit question' : 'Add a multiple-choice question'}</h3><div className="admin-form-grid"><label>Exam category<select disabled={!!editingQuestionId} value={question.exam_type} onChange={e => setQuestion({ ...question, exam_type: e.target.value, exam_id: '' })}>{categories.map(x => <option key={x}>{x}</option>)}</select></label><label>Subject<select disabled={!!editingQuestionId} required value={question.subject_id} onChange={e => setQuestion({ ...question, subject_id: e.target.value })}><option value="">Choose subject</option>{subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label></div><label>Attach to exam (optional)<select disabled={!!editingQuestionId} value={question.exam_id} onChange={e => setQuestion({ ...question, exam_id: e.target.value })}><option value="">Save to question bank only</option>{exams.filter(x => !x.is_published && x.exam_type === question.exam_type).map(x => <option key={x.id} value={x.id}>{x.title}</option>)}</select></label><label>Topic<input value={question.topic} onChange={e => setQuestion({ ...question, topic: e.target.value })} placeholder="e.g. Algebra"/></label><label>Question text<textarea required value={question.question_text} onChange={e => setQuestion({ ...question, question_text: e.target.value })} placeholder="Type the question here…"/></label><div className="option-fields">{question.options.map((value, index) => <label key={index}><span>Option {String.fromCharCode(65 + index)}</span><input required value={value} onChange={e => setQuestion({ ...question, options: question.options.map((x, i) => i === index ? e.target.value : x) })} placeholder={`Enter option ${String.fromCharCode(65 + index)}`}/></label>)}</div><div className="admin-form-grid"><label>Correct answer<select value={question.correct_option} onChange={e => setQuestion({ ...question, correct_option: e.target.value })}>{question.options.map((_, i) => <option key={i} value={i}>Option {String.fromCharCode(65 + i)}</option>)}</select></label><label>Difficulty<select value={question.difficulty} onChange={e => setQuestion({ ...question, difficulty: e.target.value })}><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></label></div><label>Explanation<textarea required value={question.explanation} onChange={e => setQuestion({ ...question, explanation: e.target.value })} placeholder="Explain why the correct option is right"/></label><button className="hero-cta" disabled={busy || !subjects.length}>{busy ? 'Saving…' : editingQuestionId ? 'Save changes' : 'Save question'} <Send size={15}/></button>{editingQuestionId && <button type="button" className="publish-toggle" onClick={() => { setEditingQuestionId(''); setQuestion(emptyQuestion) }}>Cancel editing</button>}<p className="admin-footnote">Correct answers and explanations are stored separately from the student-facing question bank.</p></form>
       <div className="admin-list question-bank-list"><h3>Recent questions <span>{questionRows.length}</span></h3><div className="admin-bulk-import"><div><b>Bulk import</b><small>Paste a JSON array of up to 100 original practice questions. Every item needs a subject_id, exam_type, topic, question_text, four options, correct_option, explanation and difficulty.</small></div><textarea value={bulkJson} onChange={e => setBulkJson(e.target.value)} rows={7} placeholder={'[\n  {"subject_id":"...","exam_type":"JAMB","topic":"Algebra","question_text":"...","options":["A","B","C","D"],"correct_option":0,"explanation":"...","difficulty":"medium"}\n]'}/><button type="button" className="publish-toggle" disabled={busy || !bulkJson.trim()} onClick={() => void importQuestions()}>Import question batch</button></div><input className="admin-question-search" value={questionSearch} onChange={e => setQuestionSearch(e.target.value)} placeholder="Search question, subject or category"/>{loading ? <p className="data-empty">Loading question bank…</p> : filteredQuestions.length ? filteredQuestions.map(item => <div className="admin-question-row" key={item.id}><div className="admin-question-copy"><div><b>{item.subject_name}</b><span>{item.exam_type} · {item.difficulty} · {item.is_published ? 'Published' : 'Archived'}</span></div><p>{item.question_text}</p><small>{item.topic || 'No topic tag'}</small></div><div className="admin-question-actions"><button type="button" className="publish-toggle" disabled={busy || !item.is_published} onClick={() => startEditing(item)}>Edit</button><button type="button" className="publish-toggle" disabled={busy || !item.is_published} onClick={() => void archiveQuestion(item)}>Archive</button></div></div>) : <p className="data-empty">No matching questions in the latest 100 records.</p>}<p className="admin-footnote">Only the latest 100 questions are loaded here. Archived questions remain in the database with their answer keys and provenance.</p></div>
+    </div>}
+    {tab === 'bank' && <div className="admin-bank-health">
+      <div className="admin-bank-health-heading"><div><span className="section-kicker">QUESTION BANK COVERAGE</span><h3>Unique questions by subject and board</h3><p>Counts exclude repeated stems. Biology and Chemistry target 200 JAMB questions; other subjects target 100. WAEC and NECO target 100 each.</p></div><div className="admin-bank-health-total"><b>{bankHealth.reduce((sum, row) => sum + row.jamb_unique + row.waec_unique + row.neco_unique, 0).toLocaleString()}</b><span>unique subject-board stems</span></div></div>
+      {loading ? <p className="data-empty">Loading question-bank coverage…</p> : <div className="admin-bank-health-table"><div className="admin-bank-health-head"><b>Subject</b><b>JAMB</b><b>WAEC</b><b>NECO</b></div>{bankHealth.map(row => {
+        const jambTarget = ['Biology','Chemistry'].includes(row.subject_name) ? 200 : 100;
+        const cell = (count: number, target: number) => <span className={count >= target ? 'coverage-complete' : 'coverage-gap'}>{count} / {target}{count < target && <small>Missing {target-count}</small>}</span>;
+        return <div className="admin-bank-health-row" key={row.subject_id}><b>{row.subject_name}</b>{cell(row.jamb_unique,jambTarget)}{cell(row.waec_unique,100)}{cell(row.neco_unique,100)}</div>;
+      })}</div>}
+      <p className="admin-footnote">Coverage is calculated from unique normalized question stems. A passing count does not replace subject-expert review of wording, syllabus alignment or answer accuracy.</p>
     </div>}
   </section>
 }
