@@ -79,21 +79,23 @@ export default function App() {
     if (!supabase) return
     const { data: userData } = await supabase.auth.getUser()
     if (!userData.user) return
-    const [{ data: attempts }, { data: examRows }] = await Promise.all([
+    const [{ data: attempts }, { data: examRows }, { data: practiceRows }] = await Promise.all([
       supabase.from('exam_attempts').select('id, exam_title, total_questions, score, status, started_at, submitted_at, attempt_answers(selected_option, is_correct, answered_at, questions(topic, subjects(name)))').eq('user_id', userData.user.id),
-      supabase.from('exams').select('exam_type').eq('is_published', true)
+      supabase.from('exams').select('exam_type').eq('is_published', true),
+      supabase.from('practice_responses').select('is_correct, created_at, questions(topic, subjects(name))').eq('user_id', userData.user.id)
     ])
     const allAttempts = attempts ?? []
     const completed = allAttempts.filter(row => row.status === 'submitted' || row.status === 'expired')
     const latestCompleted = [...completed].sort((a, b) => new Date(b.submitted_at || b.started_at).getTime() - new Date(a.submitted_at || a.started_at).getTime())[0]
     setRecentAttempt(latestCompleted ? { title: latestCompleted.exam_title || 'Completed examination', score: Number(latestCompleted.score || 0), submittedAt: latestCompleted.submitted_at || latestCompleted.started_at } : null)
     const answered = allAttempts.flatMap(row => (row.attempt_answers ?? []).filter(answer => answer.selected_option !== null))
-    const questions = answered.length
+    const practiceAnswered = practiceRows ?? []
+    const questions = answered.length + practiceAnswered.length
     const average = completed.length ? Math.round(completed.reduce((sum, row) => sum + Number(row.score || 0), 0) / completed.length) : 0
     const todayKey = (date: Date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
     const today = todayKey(new Date())
-    const studyDays = new Set(answered.filter(answer => answer.answered_at).map(answer => todayKey(new Date(answer.answered_at!))))
-    const todayQuestions = answered.filter(answer => answer.answered_at && todayKey(new Date(answer.answered_at)) === today).length
+    const studyDays = new Set([...answered.filter(answer => answer.answered_at).map(answer => todayKey(new Date(answer.answered_at!))), ...practiceAnswered.map(answer => todayKey(new Date(answer.created_at)))])
+    const todayQuestions = answered.filter(answer => answer.answered_at && todayKey(new Date(answer.answered_at)) === today).length + practiceAnswered.filter(answer => todayKey(new Date(answer.created_at)) === today).length
     let streak = 0
     const cursor = new Date()
     if (!studyDays.has(today)) cursor.setDate(cursor.getDate() - 1)
@@ -120,6 +122,14 @@ export default function App() {
         if (answer.is_correct) total.correct += 1
         topicTotals.set(topicName, total)
       }
+    }
+    for (const answer of practiceAnswered) {
+      const question = Array.isArray(answer.questions) ? answer.questions[0] : answer.questions
+      const subject = question?.subjects
+      const subjectName = Array.isArray(subject) ? (subject[0] as { name?: string | null } | undefined)?.name : (subject as { name?: string | null } | null)?.name
+      if (subjectName) { const total = subjectTotals.get(subjectName) ?? { attempted: 0, correct: 0 }; total.attempted += 1; if (answer.is_correct) total.correct += 1; subjectTotals.set(subjectName, total) }
+      const topicName = question?.topic?.trim()
+      if (topicName) { const total = topicTotals.get(topicName) ?? { attempted: 0, correct: 0 }; total.attempted += 1; if (answer.is_correct) total.correct += 1; topicTotals.set(topicName, total) }
     }
     const mastered = [...topicTotals.values()].filter(topic => topic.attempted >= 5 && topic.correct / topic.attempted >= 0.8).length
     setAttemptStats({ questions, average, completed: completed.length, streak, mastered, today: todayQuestions })
