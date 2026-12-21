@@ -35,7 +35,7 @@ export default function GlobalSearch({ client, onClose, onNavigate }: Props) {
     const timeout = window.setTimeout(async () => {
       setLoading(true)
       setError('')
-      const safeValue = value.replace(/[,%()\"]/g, ' ').replace(/\\s+/g, ' ').trim()
+      const safeValue = value.replace(/[,%()\"]/g, ' ').replace(/\s+/g, ' ').trim()
       const pattern = `%${safeValue}%`
       const [questionResult, subjectResult, examResult] = await Promise.all([
         client.from('questions')
