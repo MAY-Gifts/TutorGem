@@ -26,8 +26,8 @@ begin
     end;
 
     if extract(isodow from local_now)::smallint = any(pref.reminder_days)
-       and local_now::time >= pref.reminder_time
-       and local_now::time < pref.reminder_time + interval '5 minutes'
+       and local_now >= (local_now::date + pref.reminder_time)
+       and local_now < (local_now::date + pref.reminder_time + interval '5 minutes')
        and pref.last_reminder_sent_on is distinct from local_now::date then
 
       select count(distinct aa.question_id)::integer
