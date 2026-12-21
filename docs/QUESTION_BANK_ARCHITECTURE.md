@@ -31,3 +31,9 @@ The inventory contains 25 active subjects and 180 published examination sets. Th
 ## Known follow-up
 
 Post-UTME currently has no published question inventory and is not offered as a selectable timed practice category. Add verified Post-UTME content before enabling it.
+
+## Duplicate-stem handling
+
+A live structural audit found 2,700 JAMB records representing 2,539 distinct normalized subject stems (161 extra records across 132 repeated-stem groups). WAEC has 2,580 unique subject stems and NECO has 2,560 unique subject stems within their respective board/subject groups.
+
+The session builder now removes repeated normalized stems before sampling, including cross-board repeats in General Practice. The UI uses the same SQL normalization through `count_unique_practice_questions` so the available count reflects unique stems, not raw rows. No question records or exam links are deleted by this safeguard. The repeated JAMB records remain a content-cleanup item and should be rewritten with genuinely distinct syllabus-aligned questions before the bank is described as fully de-duplicated.
