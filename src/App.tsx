@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
-import { Activity, ArrowRight, Award, Bell, BookOpen, Bookmark, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Clock3, GraduationCap, Home, LogOut, Menu, Search, Settings, Target, TrendingUp, Trophy, X } from 'lucide-react'
+import { Activity, ArrowRight, Award, Bell, BookOpen, Bookmark, CalendarDays, CheckCircle2, ChevronRight, Clock3, GraduationCap, Home, LogOut, Menu, Search, Settings, Target, TrendingUp, Trophy, X } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import AdminStudio from './components/AdminStudio'
 import ExamExperience from './components/ExamExperience'
