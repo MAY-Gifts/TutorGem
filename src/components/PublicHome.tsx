@@ -75,6 +75,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
   const [subjectTotal, setSubjectTotal] = useState(0)
   const [activeSlide, setActiveSlide] = useState(0)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [carouselPaused, setCarouselPaused] = useState(false)
 
   useEffect(() => {
     if (!client) return
@@ -89,17 +90,20 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
       if (cancelled) return
       if (typeof totalResult.count === 'number') setQuestionTotal(totalResult.count)
       if (typeof subjectResult.count === 'number') setSubjectTotal(subjectResult.count)
-      setExamCounts(['JAMB', 'WAEC', 'NECO'].map((type, index) => ({ type, count: examResults[index]?.count ?? 0 })))
+      setExamCounts((current) => ['JAMB', 'WAEC', 'NECO'].map((type, index) => {
+        const liveCount = examResults[index]?.count
+        return { type, count: typeof liveCount === 'number' ? liveCount : current.find((item) => item.type === type)?.count ?? 0 }
+      }))
     }
     void loadPublicStats()
     return () => { cancelled = true }
   }, [client])
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (carouselPaused || (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return
     const timer = window.setInterval(() => setActiveSlide((current) => (current + 1) % slides.length), 6500)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [carouselPaused])
 
   const currentSlide = slides[activeSlide]
   const jumpTo = (id: string) => {
@@ -126,9 +130,9 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
     </header>
 
     <main id="home">
-      <section className={`premium-hero premium-hero-${currentSlide.tone}`} aria-roledescription="carousel" aria-label="TutorGem examination highlights">
+      <section className={`premium-hero premium-hero-${currentSlide.tone}`} aria-roledescription="carousel" aria-label="TutorGem examination highlights" onMouseEnter={() => setCarouselPaused(true)} onMouseLeave={() => setCarouselPaused(false)} onFocus={() => setCarouselPaused(true)} onBlur={() => setCarouselPaused(false)}>
         <div className="premium-hero-photo" key={currentSlide.image}>
-          <img src={currentSlide.image} alt={currentSlide.alt} fetchPriority="high"/>
+          <img src={currentSlide.image} alt={currentSlide.alt} fetchPriority="high" decoding="async"/>
           <div className="premium-photo-overlay"/>
         </div>
         <div className="premium-hero-inner">
@@ -153,7 +157,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
         </div>
         <div className="premium-hero-controls">
           <div className="premium-slide-dots" role="tablist" aria-label="Choose homepage slide">
-            {slides.map((slide, index) => <button key={slide.exam} className={index === activeSlide ? 'active' : ''} onClick={() => setActiveSlide(index)} aria-label={`Show ${slide.exam} slide`} aria-selected={index === activeSlide}/>)}
+            {slides.map((slide, index) => <button key={slide.exam} type="button" className={index === activeSlide ? 'active' : ''} onClick={() => setActiveSlide(index)} aria-label={`Show ${slide.exam} slide`} aria-pressed={index === activeSlide}/>)}
           </div>
           <div className="premium-slide-count"><span>0{activeSlide + 1}</span><i/>0{slides.length}</div>
           <div className="premium-slide-arrows">
