@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, BookOpen, CheckCircle2, ChevronRight, FolderOpen, GraduationCap, Leaf, Menu, Search, Sparkles, Target, Trophy, X } from 'lucide-react'
+import { ArrowRight, BookOpen, CheckCircle2, ChevronRight, FolderOpen, GraduationCap, Leaf, Menu, Search, Target, Trophy, X } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Props = { client: SupabaseClient | null; onSignIn: () => void; onSignUp: () => void }
@@ -59,7 +59,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
           <div className="public-art-leaf leaf-one">✦</div><div className="public-art-leaf leaf-two">✧</div>
           <div className="public-book book-back"><span/></div><div className="public-book book-mid"><span/></div><div className="public-book book-front"><span/></div>
           <div className="public-study-note"><span className="public-note-icon"><Target size={17}/></span><span><b>One question at a time</b><small>Progress adds up.</small></span></div>
-          <div className="public-art-label"><Sparkles size={14}/> STUDY WITH PURPOSE</div>
+          <div className="public-art-label">STUDY WITH PURPOSE</div>
         </div>
         <div className="public-hero-bottom"><span>MADE FOR NIGERIAN STUDENTS</span><span>JAMB · WAEC · NECO PREPARATION</span></div>
       </section>
@@ -106,7 +106,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
         </div>
       </section>
 
-      <section className="public-final-cta"><div><span className="public-eyebrow"><Sparkles size={14}/> YOUR NEXT CHAPTER STARTS HERE</span><h2>Make every study session count.</h2><p>Create your free account and take the next step towards your goal.</p></div><button className="public-primary-btn" onClick={onSignUp}>Create your free account <ArrowRight size={17}/></button></section>
+      <section className="public-final-cta"><div><span className="public-eyebrow">YOUR NEXT CHAPTER STARTS HERE</span><h2>Make every study session count.</h2><p>Create your free account and take the next step towards your goal.</p></div><button className="public-primary-btn" onClick={onSignUp}>Create your free account <ArrowRight size={17}/></button></section>
     </main>
     <footer className="public-footer"><a className="public-brand" href="#home"><span className="public-brand-mark"><GraduationCap size={21}/></span><span><b>TutorGem</b><small>LEARN · PRACTISE · EXCEL</small></span></a><span>© {new Date().getFullYear()} TutorGem · A product of KOASTA Technologies</span><button onClick={onSignIn}>Student sign in</button></footer>
   </div>
