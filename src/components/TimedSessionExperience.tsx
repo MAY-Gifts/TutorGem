@@ -110,11 +110,8 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
       if (subjectError) { onMessage('Could not load available subjects.'); setLoading(false); return; }
       const [countResults, examSetResult] = await Promise.all([
         Promise.all((subjectRows || []).map(async (row: { id: string; name: string }) => {
-          let query = client.from('questions').select('id', { count: 'exact', head: true })
-            .eq('subject_id', row.id).eq('is_published', true);
-          if (examType !== 'GENERAL') query = query.eq('exam_type', examType);
-          const { count, error } = await query;
-          return { id: row.id, count: count ?? 0, error };
+          const { data, error } = await client.rpc('count_unique_practice_questions', { p_subject_id: row.id, p_exam_type: examType });
+          return { id: row.id, count: data ?? 0, error };
         })),
         examType === 'WAEC' || examType === 'NECO'
           ? client.from('exams').select('id,title,exam_type,duration_minutes,total_questions').eq('is_published', true).eq('exam_type', examType).order('title')
@@ -127,7 +124,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
       setSelectedExamId((previous) => nextExamSets.some((item) => item.id === previous) ? previous : (nextExamSets[0]?.id || ''));
       setExamSubjectIds([]);
       if (countResults.some((row) => row.error)) {
-        onMessage(`Could not load exact ${examType} question counts. Please refresh and try again.`);
+        onMessage(`Could not load exact unique ${examType} question counts. Please refresh and try again.`);
         setLoading(false);
         return;
       }
@@ -276,7 +273,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
       <div className="practice-setup-intro"><span className="section-kicker">TIMED, {examType} PRACTICE</span><h3>Choose your session size</h3><p>Select one or more subjects. TutorGem will draw from the central question bank, filter by your selected examination category and shuffle each session.</p></div>
       <div className="timed-preset-grid">{presets.map((preset) => <button key={preset.count} className={practiceCount === preset.count ? 'timed-preset selected' : 'timed-preset'} onClick={() => setPracticeCount(preset.count)}><strong>{preset.count}</strong><span>Questions</span><b><Clock3 size={14}/>{preset.label}</b></button>)}</div>
       <div className="timed-subject-heading"><b>Select subjects</b><span>{practiceSubjectIds.length} selected · {selectedPracticeTotal.toLocaleString()} {examType === 'GENERAL' ? 'questions across all categories' : `${examType} questions`} available</span></div>
-      <div className="timed-subject-grid">{subjects.map((subject) => <label key={subject.id} className={practiceSubjectIds.includes(subject.id) ? 'timed-subject selected' : 'timed-subject'}><input type="checkbox" checked={practiceSubjectIds.includes(subject.id)} onChange={(event) => setPracticeSubjectIds((previous) => event.target.checked ? [...previous, subject.id] : previous.filter((id) => id !== subject.id))}/><span><b>{subject.name}</b><small>{subject.questionCount.toLocaleString()} published questions</small></span><CheckCircle2 size={16}/></label>)}</div>
+      <div className="timed-subject-grid">{subjects.map((subject) => <label key={subject.id} className={practiceSubjectIds.includes(subject.id) ? 'timed-subject selected' : 'timed-subject'}><input type="checkbox" checked={practiceSubjectIds.includes(subject.id)} onChange={(event) => setPracticeSubjectIds((previous) => event.target.checked ? [...previous, subject.id] : previous.filter((id) => id !== subject.id))}/><span><b>{subject.name}</b><small>{subject.questionCount.toLocaleString()} unique questions</small></span><CheckCircle2 size={16}/></label>)}</div>
       {selectedPracticeTotal < practiceCount && <p className="timed-validation">Select more subjects to reach the {practiceCount}-question session requirement.</p>}
       <button className="hero-cta timed-start" disabled={!canStart || starting} onClick={() => void startSession()}>{starting ? <><LoaderCircle className="notifications-spin" size={16}/> Preparing session…</> : <>Start {practiceCount}-question practice <ArrowRight size={16}/></>}</button>
     </article> : <article className="practice-setup-card timed-setup-card">
@@ -284,7 +281,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
       <div className="jamb-structure"><div><strong>180</strong><span>Total questions</span></div><div><strong>2:00:00</strong><span>Time allowed</span></div><div><strong>60</strong><span>Use of English</span></div><div><strong>40 × 3</strong><span>Other subjects</span></div></div>
       {english && <div className="english-compulsory"><span><b>Compulsory subject</b><strong>{english.name}</strong><small>{english.questionCount} available · 60 questions selected automatically</small></span><CheckCircle2 size={19}/></div>}
       <div className="timed-subject-heading"><b>Choose three other subjects</b><span>{examSubjectIds.length} of 3 selected</span></div>
-      <div className="timed-subject-grid">{subjects.filter((subject) => subject.name.toLowerCase() !== englishName.toLowerCase()).map((subject) => <label key={subject.id} className={examSubjectIds.includes(subject.id) ? 'timed-subject selected' : 'timed-subject'}><input type="checkbox" checked={examSubjectIds.includes(subject.id)} disabled={!examSubjectIds.includes(subject.id) && examSubjectIds.length >= 3} onChange={(event) => setExamSubjectIds((previous) => event.target.checked ? [...previous, subject.id] : previous.filter((id) => id !== subject.id))}/><span><b>{subject.name}</b><small>{subject.questionCount} published questions · 40 required</small></span><CheckCircle2 size={16}/></label>)}</div>
+      <div className="timed-subject-grid">{subjects.filter((subject) => subject.name.toLowerCase() !== englishName.toLowerCase()).map((subject) => <label key={subject.id} className={examSubjectIds.includes(subject.id) ? 'timed-subject selected' : 'timed-subject'}><input type="checkbox" checked={examSubjectIds.includes(subject.id)} disabled={!examSubjectIds.includes(subject.id) && examSubjectIds.length >= 3} onChange={(event) => setExamSubjectIds((previous) => event.target.checked ? [...previous, subject.id] : previous.filter((id) => id !== subject.id))}/><span><b>{subject.name}</b><small>{subject.questionCount} unique questions · 40 required</small></span><CheckCircle2 size={16}/></label>)}</div>
       {!canStart && <p className="timed-validation">Choose exactly three additional subjects. Each needs at least 40 published questions.</p>}
       <button className="hero-cta timed-start" disabled={!canStart || starting} onClick={() => void startSession()}>{starting ? <><LoaderCircle className="notifications-spin" size={16}/> Preparing JAMB mock…</> : <>Start full JAMB mock <ArrowRight size={16}/></>}</button></> : <><div className="practice-setup-intro"><span className="section-kicker">{examType} SUBJECT PAPER</span><h3>Choose a published subject paper</h3><p>Use the existing published {examType} question set. TutorGem will randomise the question order and answer options for this attempt.</p></div><label className="board-paper-select"><span>Published {examType} paper</span><select value={selectedExamId} onChange={(event) => setSelectedExamId(event.target.value)}><option value="">Choose a subject paper</option>{examSets.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.total_questions} questions</option>)}</select></label>{selectedExamSet && <div className="board-paper-summary"><strong>{selectedExamSet.total_questions} questions</strong><span>{selectedExamSet.duration_minutes} minutes · {selectedExamSet.exam_type}</span></div>}<button className="hero-cta timed-start" disabled={!canStart || starting} onClick={() => void startSession()}>{starting ? 'Preparing subject paper…' : `Start ${examType} subject paper`} <ArrowRight size={16}/></button></>}
     </article>}
