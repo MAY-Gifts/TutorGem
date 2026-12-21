@@ -13,6 +13,52 @@ Deno.serve(async (req: Request) => {
   const { data: profile } = await admin.from("profiles").select("role").eq("id", user.id).maybeSingle();
   if (!profile || !["admin", "super_admin"].includes(profile.role)) return reply({ error: "Administrator access is required." }, 403);
   let body: any; try { body = await req.json(); } catch { return reply({ error: "Invalid JSON body." }, 400); }
+  if (body.action === "list_users") {
+    const { data: users, error } = await admin.from("profiles")
+      .select("id,full_name,email,role,exam_goal,created_at")
+      .order("created_at", { ascending: false }).limit(100);
+    if (error) return reply({ error: "Could not load user accounts." }, 500);
+    return reply({ success: true, users: users || [], can_manage_roles: profile.role === "super_admin", current_user_id: user.id });
+  }
+
+  if (body.action === "set_user_role") {
+    if (profile.role !== "super_admin") return reply({ error: "Only a super administrator can change account roles." }, 403);
+    const targetId = typeof body.user_id === "string" ? body.user_id : "";
+    const role = body.role;
+    if (!/^[0-9a-f-]{36}$/i.test(targetId) || !["student", "admin", "super_admin"].includes(role)) return reply({ error: "Choose a valid user and role." }, 400);
+    if (targetId === user.id) return reply({ error: "You cannot change your own administrator role here." }, 409);
+    const { data: target, error: targetError } = await admin.from("profiles").select("id,role").eq("id", targetId).maybeSingle();
+    if (targetError || !target) return reply({ error: "User account not found." }, 404);
+    if (target.role === "super_admin" && role !== "super_admin") {
+      const { count, error: countError } = await admin.from("profiles").select("id", { count: "exact", head: true }).eq("role", "super_admin");
+      if (countError) return reply({ error: "Could not verify super administrator safeguards." }, 500);
+      if ((count || 0) <= 1) return reply({ error: "The last super administrator cannot be demoted." }, 409);
+    }
+    const { error } = await admin.from("profiles").update({ role }).eq("id", targetId);
+    if (error) return reply({ error: "The account role could not be updated." }, 400);
+    return reply({ success: true, user_id: targetId, role });
+  }
+
+  if (body.action === "list_activity") {
+    const [{ data: attempts, error: attemptError }, { data: sessions, error: sessionError }] = await Promise.all([
+      admin.from("exam_attempts").select("id,user_id,exam_title,exam_type,status,score,total_questions,created_at,submitted_at").order("created_at", { ascending: false }).limit(50),
+      admin.from("timed_sessions").select("id,user_id,mode,exam_type,status,score,question_count,created_at,submitted_at").order("created_at", { ascending: false }).limit(50)
+    ]);
+    if (attemptError || sessionError) return reply({ error: "Could not load examination activity." }, 500);
+    const rows = [
+      ...(attempts || []).map((row: any) => ({ ...row, activity_type: "exam_attempt", label: row.exam_title, total_questions: row.total_questions })),
+      ...(sessions || []).map((row: any) => ({ ...row, activity_type: "timed_session", label: row.exam_type + " " + (row.mode === "full_exam" ? "subject paper" : "practice"), total_questions: row.question_count }))
+    ];
+    const userIds = [...new Set(rows.map((row: any) => row.user_id))];
+    const { data: profiles } = userIds.length ? await admin.from("profiles").select("id,full_name,email").in("id", userIds) : { data: [] as any[] };
+    const profileMap = new Map((profiles || []).map((row: any) => [row.id, row]));
+    const activity = rows.map((row: any) => ({
+      ...row, full_name: profileMap.get(row.user_id)?.full_name || "Student",
+      email: profileMap.get(row.user_id)?.email || ""
+    })).sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 100);
+    return reply({ success: true, activity });
+  }
+
   if (body.action === "create_subject") {
     const name = typeof body.name === "string" ? body.name.trim() : "";
     if (!name || name.length > 100) return reply({ error: "Enter a subject name of 1–100 characters." }, 400);
