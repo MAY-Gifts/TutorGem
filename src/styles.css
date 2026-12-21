@@ -406,3 +406,16 @@ input,textarea,select{accent-color:#758a5d}
 .board-paper-summary strong{color:#536947;font-size:14px}
 .timed-mode-tabs button:disabled{opacity:.4;cursor:not-allowed}
 @media(max-width:520px){.board-selector{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.board-selector button{padding:11px 8px}}
+
+
+/* Admin question-bank management */
+.admin-question-search{width:100%;margin:10px 0 14px;padding:11px 13px;border:1px solid #e2e5d8;border-radius:10px;background:rgba(255,255,250,.82);color:#344332;font:inherit;font-size:11px}
+.admin-question-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:14px 0;border-bottom:1px solid #e9ebdf}
+.admin-question-copy{min-width:0;flex:1}
+.admin-question-copy>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.admin-question-copy>div b{color:#43573b;font-size:11px}
+.admin-question-copy>div span,.admin-question-copy small{color:#7d8674;font-size:9px}
+.admin-question-copy p{margin:7px 0;color:#30392d;font-size:11px;line-height:1.55;overflow-wrap:anywhere}
+.admin-question-actions{display:flex;flex-wrap:wrap;gap:6px}
+.admin-question-actions .publish-toggle{font-size:9px;padding:7px 9px}
+@media(max-width:760px){.admin-question-row{display:block}.admin-question-actions{margin-top:10px}}
