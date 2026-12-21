@@ -102,6 +102,8 @@ export default function ExamExperience({ client, initialPractice = false, initia
     async function loadTargetedQuestion() {
       if (!initialQuestionId) { setTargetedQuestion(null); setTargetedQuestionLoading(false); return }
       setTargetedQuestion(null)
+      setPracticeSession([])
+      setPracticeSessionComplete(false)
       setTargetedQuestionLoading(true)
       const { data, error } = await client.from('questions')
         .select('id,question_text,options,topic,difficulty,question_image_url,source_year,subject_id')
