@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Bell, BellOff, Check, CheckCheck, Clock3, LoaderCircle, RefreshCw, Save, Trash2 } from 'lucide-react'
+import { Bell, BellOff, Check, CheckCheck, Clock3, LoaderCircle, RefreshCw, Save, Trash2, Smartphone } from 'lucide-react'
+import { disableWebPush, enableWebPush, getWebPushState } from '../lib/web-push'
 
 type NotificationRow = {
   id: string
@@ -41,6 +42,10 @@ export default function NotificationsPage({ client, onMessage, onNavigate }: { c
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [pushSupported, setPushSupported] = useState(false)
+  const [pushEnabled, setPushEnabled] = useState(false)
+  const [pushPermission, setPushPermission] = useState<string>('default')
+  const [pushBusy, setPushBusy] = useState(false)
   const unread = items.filter(item => !item.read_at).length
 
   const load = useCallback(async () => {
@@ -51,6 +56,15 @@ export default function NotificationsPage({ client, onMessage, onNavigate }: { c
       setError('Sign in to view notifications and manage study reminders.')
       setLoading(false)
       return
+    }
+    try {
+      const pushState = await getWebPushState()
+      setPushSupported(pushState.supported)
+      setPushEnabled(pushState.enabled)
+      setPushPermission(pushState.permission)
+    } catch {
+      setPushSupported(false)
+      setPushEnabled(false)
     }
     const [notificationResult, preferenceResult] = await Promise.all([
       client.from('notifications').select('id,type,title,message,action_label,action_path,read_at,created_at').order('created_at', { ascending: false }).limit(50),
@@ -93,6 +107,26 @@ export default function NotificationsPage({ client, onMessage, onNavigate }: { c
     onMessage('Your study reminder preferences have been saved.')
   }
 
+  async function toggleDevicePush() {
+    setPushBusy(true)
+    try {
+      if (pushEnabled) {
+        await disableWebPush(client)
+        setPushEnabled(false)
+        onMessage('Device notifications have been disabled on this browser.')
+      } else {
+        await enableWebPush(client)
+        setPushEnabled(true)
+        setPushPermission('granted')
+        onMessage('This device is now subscribed to TutorGem notifications.')
+      }
+    } catch (pushError) {
+      onMessage(pushError instanceof Error ? pushError.message : 'Could not update device notification settings.')
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
   async function markRead(item: NotificationRow) {
     if (item.read_at) return
     const now = new Date().toISOString()
@@ -133,6 +167,10 @@ export default function NotificationsPage({ client, onMessage, onNavigate }: { c
         <label className="reminder-field">Daily question goal<input type="number" min="1" max="200" required value={prefs.daily_goal} onChange={event => setPrefs(value => ({ ...value, daily_goal: Number(event.target.value) }))}/></label>
         <label className="reminder-toggle goal-toggle"><span><b>Daily goal nudges</b><small>Include your daily target in reminder planning</small></span><input type="checkbox" checked={prefs.daily_goal_reminders} onChange={event => setPrefs(value => ({ ...value, daily_goal_reminders: event.target.checked }))}/></label>
         <div className="reminder-disclosure"><Bell size={15}/><span>TutorGem checks your saved schedule every five minutes and adds due reminders to your in-app inbox. Alerts while the browser is closed still require the separate push-notification setup.</span></div>
+        <div className="push-device-panel">
+          <div className="push-device-copy"><div className="push-device-icon"><Smartphone size={17}/></div><div><b>Device notifications</b><small>{!pushSupported ? 'This browser does not support web push.' : pushEnabled ? 'This device is subscribed to TutorGem alerts.' : pushPermission === 'denied' ? 'Notifications are blocked in browser settings.' : 'Get exam results and study reminders even when TutorGem is closed.'}</small></div></div>
+          {pushSupported && <button type="button" className={pushEnabled ? 'push-device-button enabled' : 'push-device-button'} disabled={pushBusy || pushPermission === 'denied'} onClick={() => void toggleDevicePush()}>{pushBusy ? <LoaderCircle className="notifications-spin" size={14}/> : <Bell size={14}/>} {pushBusy ? 'Please wait…' : pushEnabled ? 'Disable on this device' : 'Enable device notifications'}</button>}
+        </div>
         <button className="notifications-save" disabled={saving}>{saving ? <LoaderCircle className="notifications-spin" size={15}/> : <Save size={15}/>} Save reminder settings</button>
       </form>
     </div>
