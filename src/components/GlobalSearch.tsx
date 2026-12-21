@@ -16,6 +16,12 @@ export default function GlobalSearch({ client, onClose, onNavigate }: Props) {
   const [error, setError] = useState('')
 
   useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onClose])
+
+  useEffect(() => {
     const value = term.trim()
     if (value.length < 2) {
       setQuestions([])
@@ -88,7 +94,7 @@ export default function GlobalSearch({ client, onClose, onNavigate }: Props) {
       </div>
       <div className="global-search-content">
         {term.trim().length < 2 ? <div className="global-search-hint"><Search size={24}/><b>What are you looking for?</b><span>Search by a question phrase, subject name, topic or exam title.</span></div>
-          : loading && !searched ? <div className="global-search-hint"><LoaderCircle className="global-search-spin" size={25}/><b>Searching TutorGem…</b><span>Checking published learning content.</span></div>
+          : loading ? <div className="global-search-hint"><LoaderCircle className="global-search-spin" size={25}/><b>Searching TutorGem…</b><span>Checking published learning content.</span></div>
           : error ? <div className="global-search-hint"><b>Search temporarily unavailable</b><span>{error}</span></div>
           : !hasResults ? <div className="global-search-hint"><Search size={24}/><b>No results found</b><span>Try a shorter phrase or a different spelling.</span></div>
           : <div className="global-search-results">
