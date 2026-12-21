@@ -12,8 +12,8 @@ const slides = [
     title: 'Make your JAMB goal a plan — not just a dream.',
     description: 'Build confidence with focused UTME practice, clear explanations and progress you can actually see.',
     action: 'Explore JAMB practice',
-    image: 'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=1800&q=88',
-    alt: 'Student studying at a desk with books and notes',
+    image: 'https://images.unsplash.com/photo-1728743264687-d96fbda27a88?auto=format&fit=crop&w=1800&q=88',
+    alt: 'Two Nigerian schoolboys studying together from an open book',
     tone: 'jamb'
   },
   {
@@ -22,8 +22,8 @@ const slides = [
     title: 'Walk into your next exam feeling ready.',
     description: 'Strengthen your understanding, practise important topics and make every study session count.',
     action: 'Explore WAEC practice',
-    image: 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=1800&q=88',
-    alt: 'Student focused on schoolwork at a study desk',
+    image: 'https://images.unsplash.com/photo-1632215863153-0dae7657d0a9?auto=format&fit=crop&w=1800&q=88',
+    alt: 'Nigerian students gathered in a classroom',
     tone: 'waec'
   },
   {
@@ -32,8 +32,8 @@ const slides = [
     title: 'A stronger result begins with better practice.',
     description: 'Build a steady study routine with organised practice questions and a clearer view of your progress.',
     action: 'Explore NECO practice',
-    image: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1800&q=88',
-    alt: 'Students learning together in a bright classroom',
+    image: 'https://images.unsplash.com/photo-1758270705317-3ef6142d306f?auto=format&fit=crop&w=1800&q=88',
+    alt: 'Students collaborating around a laptop in a classroom',
     tone: 'neco'
   },
   {
