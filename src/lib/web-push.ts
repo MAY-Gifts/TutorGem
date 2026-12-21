@@ -19,8 +19,8 @@ export function supportsWebPush() {
 
 export async function getWebPushState() {
   if (!supportsWebPush()) return { supported: false, enabled: false, permission: 'unsupported' as NotificationPermission | 'unsupported' }
-  const registration = await navigator.serviceWorker.getRegistration('/')
-  const subscription = await registration?.pushManager.getSubscription()
+  const registration = await navigator.serviceWorker.getRegistration('/') ?? await navigator.serviceWorker.register('/sw.js')
+  const subscription = await registration.pushManager.getSubscription()
   return {
     supported: true,
     enabled: Boolean(subscription),
