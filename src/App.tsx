@@ -11,6 +11,7 @@ import GlobalSearch from './components/GlobalSearch'
 import Subjects from './components/Subjects'
 import SettingsPage from './components/SettingsPage'
 import NotificationsPage from './components/NotificationsPage'
+import PublicHome from './components/PublicHome'
 
 type Profile = { full_name?: string | null; role?: string }
 const exams = [
@@ -21,6 +22,7 @@ const exams = [
 const statDefinitions = [{ label: 'Questions Practised', icon: BookOpen, trend: 'Completed questions' }, { label: 'Study Streak', icon: Activity, trend: 'Consecutive study days' }, { label: 'Average Score', icon: Trophy, trend: 'Across submitted exams' }, { label: 'Topics Mastered', icon: GraduationCap, trend: 'Based on your progress' }]
 export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null)
+  const [authReady, setAuthReady] = useState(false)
   const [email, setEmail] = useState('')
   const [fullName, setFullName] = useState('')
   const [password, setPassword] = useState('')
@@ -38,15 +40,18 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const greeting = useMemo(() => new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening', [])
   useEffect(() => {
-    if (!supabase) return
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) loadProfile()
-    })
+    if (!supabase) { setAuthReady(true); return }
+    let mounted = true
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (data.session) await loadProfile()
+      else if (mounted) setProfile(null)
+      if (mounted) setAuthReady(true)
+    }).catch(() => { if (mounted) setAuthReady(true) })
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session) loadProfile()
+      if (session) void loadProfile()
       else setProfile(null)
     })
-    return () => listener.subscription.unsubscribe()
+    return () => { mounted = false; listener.subscription.unsubscribe() }
   }, [])
   useEffect(() => {
     if ('serviceWorker' in navigator && window.isSecureContext) {
@@ -157,6 +162,7 @@ export default function App() {
   async function signOut() { await supabase?.auth.signOut(); setProfile(null) }
   const nav = [{ label: 'Overview', icon: Home }, { label: 'Notifications', icon: Bell }, { label: 'Exams', icon: GraduationCap }, { label: 'Subjects', icon: BookOpen }, { label: 'Practice', icon: Brain }, { label: 'Saved Questions', icon: Bookmark }, { label: 'My Progress', icon: TrendingUp }, ...(profile && ['admin', 'super_admin'].includes(profile.role || '') ? [{ label: 'Admin Studio', icon: Settings }] : [])]
   return <div className="app-shell">
+    {!authReady ? <div className="app-loading"><div className="brand-mark"><GraduationCap size={24}/></div><strong>TutorGem</strong><span>Preparing your learning space…</span></div> : !profile ? <PublicHome client={supabase} onSignIn={() => { setIsSignUp(false); setAuthOpen(true) }} onSignUp={() => { setIsSignUp(true); setAuthOpen(true) }}/> : <>
     <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
       <div className="brand"><div className="brand-mark"><GraduationCap size={24}/></div><div><strong>TutorGem</strong><small>LEARN • PRACTISE • EXCEL</small></div><button className="close-nav" onClick={() => setMobileNav(false)}><X/></button></div>
       <div className="nav-caption">LEARNING SPACE</div>
@@ -178,6 +184,7 @@ export default function App() {
         <footer className="footer">© {new Date().getFullYear()} TutorGem <span>Made for the next generation of achievers.</span></footer>
       </div>
     </main>
+    </>}
     {searchOpen && supabase && <GlobalSearch client={supabase} onClose={() => setSearchOpen(false)} onNavigate={setActive} onOpenQuestion={questionId => { setRequestedQuestionId(questionId); setActive('Practice') }}/>} 
     {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><form className="auth-modal" onSubmit={isSignUp ? signUp : signIn} onClick={e => e.stopPropagation()}><button type="button" className="modal-close" onClick={() => setAuthOpen(false)}><X/></button><div className="brand-mark modal-mark"><GraduationCap/></div><h2>Welcome to TutorGem</h2><p>Sign in and continue your learning journey.</p>{isSignUp && <label className="signup-name">Full name<input type="text" required value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your full name"/></label>}<label>Email address<input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" required minLength={6} value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password"/></label><button className="hero-cta full-button" disabled={loading}>{loading ? 'Please wait…' : isSignUp ? 'Create account' : 'Sign in'} <ArrowRight size={16}/></button><button type="button" className="text-action signup-link" onClick={() => setIsSignUp(value => !value)}>{isSignUp ? 'Already have an account? Sign in' : 'Create a student account'}</button>{notice && <div className="notice">{notice}</div>}</form></div>}
     {notice && !authOpen && <div className="toast" onClick={() => setNotice('')}>{notice}</div>}
