@@ -24,6 +24,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
   const [session, setSession] = useState<Session | null>(null);
   const [sessionQuestions, setSessionQuestions] = useState<SessionQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [savedAnswerIds, setSavedAnswerIds] = useState<Set<string>>(new Set());
   const [feedback, setFeedback] = useState<Record<string, Feedback>>({});
   const [current, setCurrent] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(0);
@@ -66,6 +67,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
       if (displayIndex >= 0) restored[answer.question_id] = displayIndex;
     });
     setAnswers(restored);
+    setSavedAnswerIds(new Set((saved || []).map((answer: { question_id: string }) => answer.question_id)));
     setSession(active);
     const firstUnanswered = mapped.findIndex((row) => restored[row.question_id] === undefined);
     setCurrent(firstUnanswered >= 0 ? firstUnanswered : 0);
@@ -171,6 +173,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
       return;
     }
     setAnswers((previous) => ({ ...previous, [currentQuestion.id]: displayOption }));
+    setSavedAnswerIds((previous) => new Set(previous).add(currentQuestion.id));
     if (session.mode === 'practice') {
       const canonicalCorrect = Number(data.result.correct_option);
       const correctDisplay = currentQuestion.option_order.indexOf(canonicalCorrect);
@@ -184,6 +187,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
     setSession(null);
     setSessionQuestions([]);
     setAnswers({});
+    setSavedAnswerIds(new Set());
     setFeedback({});
     setCurrent(0);
     setOutcome(null);
@@ -208,7 +212,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
   if (session && currentQuestion) {
     const selected = answers[currentQuestion.id];
     const currentFeedback = feedback[currentQuestion.id];
-    const answeredCount = Object.keys(answers).length;
+    const answeredCount = savedAnswerIds.size;
     const displayedOptions = currentQuestion.option_order.map((index) => currentQuestion.options[index]);
     return <section className="cbt-wrap">
       <div className="cbt-topline"><button className="cbt-back" onClick={() => onMessage('Your timed session is saved. You can leave this page and resume it later.') }><ArrowLeft size={16}/> Session saved</button><div className="cbt-exam-title"><b>{session.mode === 'full_exam' ? 'JAMB Full Exam Mode' : 'Timed Practice Mode'}</b><span>{session.question_count} questions · {session.mode === 'full_exam' ? 'JAMB format' : 'Mixed selected subjects'}</span><small className="cbt-save-status saved">Progress saved to your account</small></div><div className={secondsLeft < 300 ? 'cbt-timer urgent' : 'cbt-timer'}><Clock3 size={16}/>{formatTime(secondsLeft)}</div></div>
@@ -220,16 +224,16 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
         <div className="cbt-options">{displayedOptions.map((option, index) => {
           const correct = currentFeedback?.correct_option === index;
           const wrong = currentFeedback && selected === index && !currentFeedback.is_correct;
-          return <button key={index} className={`cbt-option ${selected === index ? 'chosen' : ''} ${correct ? 'correct' : ''} ${wrong ? 'incorrect' : ''}`} disabled={!!currentFeedback || saving || (session.mode === 'full_exam' && false)} onClick={() => session.mode === 'practice' ? setAnswers((previous) => ({ ...previous, [currentQuestion.id]: index })) : setAnswers((previous) => ({ ...previous, [currentQuestion.id]: index }))}><span className="option-letter">{letters[index]}</span><span>{option}</span>{correct && <CheckCircle2 size={17}/ >}{wrong && <XCircle size={17}/>}</button>;
+          return <button key={index} className={`cbt-option ${selected === index ? 'chosen' : ''} ${correct ? 'correct' : ''} ${wrong ? 'incorrect' : ''}`} disabled={!!currentFeedback || saving} onClick={() => { setAnswers((previous) => ({ ...previous, [currentQuestion.id]: index })); if (session.mode === 'full_exam') { setSavedAnswerIds((previous) => { const next = new Set(previous); next.delete(currentQuestion.id); return next; }); void saveAnswer(index); } }}><span className="option-letter">{letters[index]}</span><span>{option}</span>{correct && <CheckCircle2 size={17}/ >}{wrong && <XCircle size={17}/>}</button>;
         })}</div>
         {currentFeedback && <div className={currentFeedback.is_correct ? 'practice-feedback correct' : 'practice-feedback incorrect'}><strong>{currentFeedback.is_correct ? 'Correct! Well done.' : 'Not quite.'}</strong><p>{currentFeedback.explanation || 'Keep going. You can review this topic after your session.'}</p></div>}
         <div className="cbt-controls">
           <button className="cbt-secondary" disabled={current === 0} onClick={() => setCurrent((value) => value - 1)}>Previous</button>
           {session.mode === 'practice' && !currentFeedback && <button className="hero-cta" disabled={selected === undefined || saving} onClick={() => { if (selected !== undefined) void saveAnswer(selected); }}>{saving ? 'Checking…' : 'Check answer'} <CheckCircle2 size={15}/></button>}
-          {session.mode === 'full_exam' && selected !== undefined && <button className="hero-cta" disabled={saving} onClick={() => void saveAnswer(selected)}>{saving ? 'Saving…' : 'Save answer'} <CheckCircle2 size={15}/></button>}
+          {session.mode === 'full_exam' && selected !== undefined && !savedAnswerIds.has(currentQuestion.id) && <button className="hero-cta" disabled={saving} onClick={() => void saveAnswer(selected)}>{saving ? 'Saving…' : 'Retry save'} <CheckCircle2 size={15}/></button>}
           <button className="cbt-secondary" disabled={current === questionRows.length - 1} onClick={() => setCurrent((value) => value + 1)}>Next <ArrowRight size={15}/></button>
         </div>
-      </div><aside className="cbt-side"><div className="cbt-side-card"><h3>Question navigator</h3><p>Choose a question number to move through the paper.</p><div className="question-numbers">{questionRows.map((question, index) => <button key={question.id} className={`question-number ${current === index ? 'current' : ''} ${answers[question.id] !== undefined ? 'answered' : ''}`} onClick={() => setCurrent(index)}>{index + 1}</button>)}</div><div className="navigator-count">{answeredCount} of {questionRows.length} answered</div><button className="cbt-submit" disabled={finishing} onClick={() => void finalize(session.id)}><Flag size={15}/>{finishing ? 'Submitting…' : 'Submit session'}</button></div><div className="cbt-integrity"><ShieldCheck size={16}/><span>{session.mode === 'full_exam' ? 'Correct answers and explanations stay hidden until the session is submitted.' : 'Your answers are checked securely and the timer is enforced by the server.'}</span></div></aside></div>
+      </div><aside className="cbt-side"><div className="cbt-side-card"><h3>Question navigator</h3><p>Choose a question number to move through the paper.</p><div className="question-numbers">{questionRows.map((question, index) => <button key={question.id} className={`question-number ${current === index ? 'current' : ''} ${savedAnswerIds.has(question.id) ? 'answered' : ''}`} onClick={() => setCurrent(index)}>{index + 1}</button>)}</div><div className="navigator-count">{answeredCount} of {questionRows.length} answered</div><button className="cbt-submit" disabled={finishing} onClick={() => void finalize(session.id)}><Flag size={15}/>{finishing ? 'Submitting…' : 'Submit session'}</button></div><div className="cbt-integrity"><ShieldCheck size={16}/><span>{session.mode === 'full_exam' ? 'Correct answers and explanations stay hidden until the session is submitted.' : 'Your answers are checked securely and the timer is enforced by the server.'}</span></div></aside></div>
     </section>;
   }
 
