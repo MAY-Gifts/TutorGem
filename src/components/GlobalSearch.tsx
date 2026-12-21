@@ -12,7 +12,6 @@ export default function GlobalSearch({ client, onClose, onNavigate }: Props) {
   const [subjects, setSubjects] = useState<SubjectResult[]>([])
   const [exams, setExams] = useState<ExamResult[]>([])
   const [loading, setLoading] = useState(false)
-  const [searched, setSearched] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -27,7 +26,6 @@ export default function GlobalSearch({ client, onClose, onNavigate }: Props) {
       setQuestions([])
       setSubjects([])
       setExams([])
-      setSearched(false)
       setError('')
       setLoading(false)
       return
@@ -67,7 +65,6 @@ export default function GlobalSearch({ client, onClose, onNavigate }: Props) {
         setSubjects((subjectResult.data || []) as SubjectResult[])
         setExams((examResult.data || []) as ExamResult[])
       }
-      setSearched(true)
       setLoading(false)
     }, 280)
 
