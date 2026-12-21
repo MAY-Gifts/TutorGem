@@ -629,3 +629,37 @@ input,textarea,select{accent-color:#758a5d}
 @media(prefers-reduced-motion:reduce){
   .premium-slide-arrows button,.premium-slide-dots button,.premium-exam-card,.premium-benefit-grid article,.premium-tip-grid article{transition:none!important}
 }
+
+
+/* TutorGem public website: clean green and white identity */
+.premium-home{background:#fff;color:#344332}
+.premium-nav{background:#fff;border-bottom:1px solid #edf1e9}
+.premium-nav .public-brand-mark,.premium-footer .public-brand-mark{background:#5b8130;color:#fff;box-shadow:none}
+.premium-nav .public-links .public-nav-cta,.premium-how-copy .premium-primary,.premium-final-cta .premium-primary{background:#5b8130}
+.premium-exam-ribbon{background:#fff;border-bottom:1px solid #edf1e9;gap:24px}
+.premium-exam-tabs{display:flex;align-items:center;justify-content:center;gap:clamp(14px,3vw,34px)}
+.premium-exam-tab{display:inline-flex;align-items:center;gap:8px;color:#526b42;font-size:10px;font-weight:800;letter-spacing:.7px;white-space:nowrap}
+.premium-exam-tab img{width:27px;height:27px;object-fit:contain;border-radius:5px;background:#fff}
+.premium-post-utme{padding:7px 11px;border:1px solid #e1e9d9;border-radius:8px}
+.premium-stats{background:#fff;border-color:#edf1e9;box-shadow:0 10px 28px #40552b08}
+.premium-why{background:#fff;border-color:#edf1e9}
+.premium-how{background:#f7faf4;border-color:#e8efe1}
+.premium-final-cta{background:#fff;border-color:#edf1e9}
+.premium-page-section{min-height:62vh;padding-top:76px;padding-bottom:90px}
+.premium-section-heading h2,.premium-how-copy h2,.premium-final-cta h2{color:#354b2c}
+.premium-heading-stamp{display:none}
+.premium-footer{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:20px 28px;padding-top:27px;padding-bottom:18px;border-top:1px solid #e8eee2}
+.premium-footer-links{display:flex;align-items:center;justify-content:flex-end;gap:clamp(12px,2vw,25px);flex-wrap:wrap}
+.premium-footer-links button{border:0;background:transparent;color:#64765a;font-size:9px;font-weight:700;padding:7px 0;white-space:nowrap}
+.premium-footer-links button:hover{color:#41622f}
+.premium-copyright{grid-column:1/-1;text-align:center;border-top:1px solid #eef2e9;padding-top:15px;color:#8b9682;font-size:9px}
+@media(max-width:720px){
+ .premium-exam-ribbon{display:grid;justify-items:start;gap:10px;padding:12px 18px}
+ .premium-exam-tabs{width:100%;justify-content:space-between;gap:8px}
+ .premium-exam-tab{font-size:8px;gap:5px}
+ .premium-exam-tab img{width:23px;height:23px}
+ .premium-page-section{padding-top:48px;padding-bottom:55px}
+ .premium-footer{grid-template-columns:1fr;gap:13px}
+ .premium-footer-links{justify-content:flex-start;gap:10px 18px}
+ .premium-copyright{grid-column:1;text-align:left;line-height:1.6}
+}
