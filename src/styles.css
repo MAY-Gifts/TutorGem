@@ -290,3 +290,104 @@ body,.main-area{background:#f7f5ec;color:#30392d}
 .public-exam-mark img{width:100%;height:100%;object-fit:contain}
 .exam-logo{width:58px;height:58px;padding:5px;display:grid;place-items:center;overflow:hidden}
 .exam-logo img{display:block;width:100%;height:100%;object-fit:contain}
+
+
+/* Premium TutorGem interface refresh: restrained olive, warm cream and purposeful glass */
+:root{font-family:'Montserrat',sans-serif;color:#293329;background:#f5f3e9;font-synthesis:none;text-rendering:optimizeLegibility}
+body{background:radial-gradient(ellipse at 8% 0%,#e7ead8 0,transparent 36%),linear-gradient(145deg,#f7f5ed,#eeefe5 58%,#f5f2e8);color:#293329}
+button{transition:background-color .18s ease,border-color .18s ease,color .18s ease,transform .18s ease,box-shadow .18s ease}
+.sidebar{background:rgba(43,59,39,.94);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border-right:1px solid #ffffff20;box-shadow:8px 0 34px #27351e12}
+.brand-mark{background:#e9ebdc;color:#536746;border:1px solid #ffffff70}
+.nav-caption,.section-kicker{color:#879477}
+.nav-item{color:#e4e8dc;border-radius:9px}
+.nav-item.selected,.nav-item:hover{background:#ffffff18;color:#fff;box-shadow:inset 2px 0 #c9d1a9}
+.nav-item.selected{box-shadow:inset 2px 0 #c9d1a9}
+.help-card{background:rgba(255,255,255,.09);border:1px solid #ffffff25;backdrop-filter:blur(14px)}
+.help-icon{background:#ffffff18;color:#dfe6ce}
+.help-card button{background:#e8ead9;color:#40533a}
+.sidebar-foot{color:#c1c9b6}
+.main-area{background:transparent}
+.topbar{background:rgba(250,249,243,.78);border-bottom:1px solid #dfe2d4;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.breadcrumb{color:#8a9181}.breadcrumb b{color:#344331}
+.avatar{background:#e4e8d7;color:#4e6243}
+.sign-in-link{border-color:#d9ddce;background:#fdfcf7;color:#4e6243}
+.content{max-width:1480px}
+h1{color:#29382b}
+.eyebrow{color:#758367}.eyebrow span{background:#899a6d}
+.hero{background:linear-gradient(115deg,rgba(230,234,215,.92),rgba(215,224,198,.82) 58%,rgba(239,235,216,.9));border:1px solid rgba(255,255,255,.82);box-shadow:0 18px 46px rgba(67,78,48,.08)}
+.hero h2{color:#344a32}.hero h2 span{color:#78895b}
+.hero-tag{background:rgba(255,255,255,.58);color:#596b48;border:1px solid #ffffffb8;backdrop-filter:blur(12px)}
+.hero-cta{background:#536947;color:#fff;box-shadow:0 8px 20px #42563824}
+.hero-cta:hover{background:#42583a}
+.orbit{border-color:#ffffffa8}.book-cap{background:#596d4a}
+.float-note{background:rgba(255,255,255,.72);color:#526347;border:1px solid #ffffffc9;backdrop-filter:blur(16px);box-shadow:0 10px 28px #3d4a2b16}
+.goal-card,.stat-card,.panel,.exam-card,.practice-row{background:rgba(255,255,250,.76);border:1px solid rgba(255,255,255,.9);box-shadow:0 10px 30px rgba(55,65,39,.045);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.goal-card,.stat-card,.panel,.exam-card{border-radius:15px}
+.goal-date{background:#edf0e2;color:#66784f}
+.progress-ring{background:conic-gradient(#81946a calc(var(--progress)*1%),#e7e9dd 0)}
+.progress-ring:before{background:#fbfaf4}.progress-ring strong{color:#536b45}
+.goal-track span,.subject-track span{background:#82946a}
+.stat-icon{background:#edf0e3;color:#687b53}
+.stat-card>strong{color:#344432}.stat-card>small{color:#7f9169}
+.text-action{color:#63784f}
+.exam-card{transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease}
+.exam-card:hover{transform:translateY(-3px);border-color:#d9dfca;box-shadow:0 18px 38px #48583a12}
+.exam-card:after{background:#edf0e2}.exam-card.waec:after{background:#e8eee0}.exam-card.neco:after{background:#f0eadb}
+.exam-logo{background:#e9eddf;color:#536b45}.waec .exam-logo{background:#e8eee1;color:#58734d}.neco .exam-logo{background:#f0ecdf;color:#86764f}
+.exam-arrow{background:#f0f1e8;color:#637751}
+.exam-card h4,.section-heading h3,.panel h3{color:#344332}
+.exam-bottom{border-color:#e9eadf;color:#78866b}
+.tip-panel{background:linear-gradient(135deg,rgba(255,255,250,.86),rgba(231,235,218,.75))}
+.tip-icon,.practice-symbol,.empty-icon{background:#e9eddf;color:#60764d}
+.practice-row{border-radius:13px}
+.round-arrow{background:#edf0e3;color:#61764d}
+.footer{border-color:#e2e4d8;color:#8b9383}
+.modal-backdrop{background:rgba(35,47,32,.42);backdrop-filter:blur(9px)}
+.auth-modal{background:rgba(252,251,245,.91);border:1px solid #ffffffd9;backdrop-filter:blur(22px);box-shadow:0 24px 70px #26341e30}
+.auth-modal h2{color:#344332}.modal-mark{background:#e9eddf;color:#596e48}
+.auth-modal input{background:rgba(255,255,255,.78);border-color:#dfe3d5}
+.auth-modal input:focus{border-color:#87976c;box-shadow:0 0 0 3px #87976c20}
+.toast{background:#40563a;box-shadow:0 12px 30px #34452b28}
+.admin-secure,.status-live{background:#edf1e4;color:#60784d}
+.admin-form,.admin-list,.admin-info{background:rgba(255,255,250,.8);border-color:#e5e7db;box-shadow:0 10px 28px #39452a08;backdrop-filter:blur(14px)}
+.admin-tabs button.active{color:#5d7548;border-bottom-color:#87976c}
+.admin-info{background:linear-gradient(145deg,rgba(255,255,250,.88),rgba(232,236,220,.8))}
+input,textarea,select{accent-color:#758a5d}
+.public-home{background:radial-gradient(ellipse at 82% 8%,#e7ead9 0,transparent 32%),#f6f4eb;color:#303a2d}
+.public-nav{background:rgba(249,248,241,.82);border-bottom:1px solid #e2e4d8;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.public-brand-mark{background:#536947;color:#fff;border-radius:11px}
+.public-brand b{color:#344332}.public-brand small{color:#8a927e}
+.public-links button{color:#68745e}
+.public-nav-signin{border-color:#dfe3d6!important}
+.public-nav-cta,.public-primary-btn{background:#536947!important;color:#fff!important;box-shadow:0 8px 22px #485c3520}
+.public-nav-cta:hover,.public-primary-btn:hover{background:#42583a!important;transform:translateY(-1px)}
+.public-hero{background:linear-gradient(115deg,#e9ecde 0%,#e0e6d2 55%,#f0eddf 100%);border:1px solid #ffffffc9;border-radius:0 0 26px 26px;box-shadow:0 18px 45px #45543a0b}
+.public-eyebrow{color:#778566}
+.public-hero-copy h1{color:#344332}.public-hero-copy h1 em{color:#788b5e}
+.public-hero-copy>p,.public-section-heading p{color:#788173}
+.public-art-sun{background:rgba(255,255,255,.38);border:1px solid #ffffff8c;backdrop-filter:blur(12px)}
+.public-book{box-shadow:0 18px 38px #46563a20}
+.public-study-note,.public-art-label{background:rgba(255,255,250,.72);border:1px solid #ffffffc9;backdrop-filter:blur(18px);box-shadow:0 12px 28px #46543a12}
+.public-note-icon{background:#e9eddf;color:#657b50}
+.public-stats{background:rgba(255,255,250,.68);border:1px solid #ffffffb8;border-radius:17px;backdrop-filter:blur(18px);box-shadow:0 12px 34px #45543a08}
+.public-stats strong{color:#4c6240}
+.public-section-heading h2,.public-final-cta h2{color:#344332}
+.public-heading-mark{background:#e9eddf;color:#62794d}
+.public-exam-card{background:rgba(255,255,250,.78);border:1px solid #ffffffd9;border-radius:17px;box-shadow:0 12px 30px #45543a08;backdrop-filter:blur(14px)}
+.public-exam-card:hover{transform:translateY(-3px);box-shadow:0 18px 36px #45543a12}
+.public-exam-mark{background:#edf0e3;border-radius:11px}
+.public-exam-state{color:#6f8059;background:#edf1e5}
+.public-exam-card h3{color:#354531}.public-exam-card>b,.public-exam-card p{color:#7b8475}
+.public-exam-card button,.public-subject-list button{color:#5d7549}
+.public-subject-search{background:rgba(255,255,250,.78);border:1px solid #e1e4d8;backdrop-filter:blur(12px)}
+.public-subject-search input{background:transparent}
+.public-subject-list button{background:rgba(255,255,250,.7);border:1px solid #e8e9df;border-radius:10px}
+.public-subject-list button:hover{background:#edf0e3;border-color:#d8dfca}
+.public-how{background:rgba(234,237,222,.54);border:1px solid #ffffffb8;border-radius:22px}
+.public-steps article{background:rgba(255,255,250,.78);border:1px solid #ffffffd9;border-radius:15px;backdrop-filter:blur(12px)}
+.public-steps article>span{color:#82916c}
+.public-steps article>div{background:#edf0e3;color:#657b50}
+.public-final-cta{background:linear-gradient(110deg,#e6ead9,#f0eddf);border:1px solid #ffffffc9;border-radius:20px}
+.public-footer{border-color:#e1e4d8}
+@media(max-width:720px){.sidebar{box-shadow:12px 0 40px #24351e35}.public-links{background:rgba(249,248,241,.96);backdrop-filter:blur(20px)}.public-hero{border-radius:0 0 20px 20px}.public-stats{margin-left:14px;margin-right:14px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
