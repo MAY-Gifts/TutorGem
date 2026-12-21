@@ -91,7 +91,7 @@ export default function ExamExperience({ client, initialPractice = false, initia
       ;(questions || []).forEach((row: {subject_id:string}) => counts.set(row.subject_id, (counts.get(row.subject_id) || 0) + 1))
       const available = (subjects || []).map((subject: {id:string;name:string}) => ({...subject, questionCount: counts.get(subject.id) || 0})).filter((subject: PracticeSubject) => subject.questionCount > 0)
       setPracticeSubjects(available)
-      if (available.length && !practiceSubjectId) setPracticeSubjectId(available[0].id)
+      if (available.length) setPracticeSubjectId(current => current || available[0].id)
     }
     void loadPracticeSubjects()
     return () => { cancelled = true }
