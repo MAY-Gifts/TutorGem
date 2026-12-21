@@ -225,7 +225,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
         {currentFeedback && <div className={currentFeedback.is_correct ? 'practice-feedback correct' : 'practice-feedback incorrect'}><strong>{currentFeedback.is_correct ? 'Correct! Well done.' : 'Not quite.'}</strong><p>{currentFeedback.explanation || 'Keep going. You can review this topic after your session.'}</p></div>}
         <div className="cbt-controls">
           <button className="cbt-secondary" disabled={current === 0} onClick={() => setCurrent((value) => value - 1)}>Previous</button>
-          {session.mode === 'practice' && !currentFeedback && <button className="hero-cta" disabled={selected === undefined || saving} onClick={() => void saveAnswer(selected)}>{saving ? 'Checking…' : 'Check answer'} <CheckCircle2 size={15}/></button>}
+          {session.mode === 'practice' && !currentFeedback && <button className="hero-cta" disabled={selected === undefined || saving} onClick={() => { if (selected !== undefined) void saveAnswer(selected); }}>{saving ? 'Checking…' : 'Check answer'} <CheckCircle2 size={15}/></button>}
           {session.mode === 'full_exam' && selected !== undefined && <button className="hero-cta" disabled={saving} onClick={() => void saveAnswer(selected)}>{saving ? 'Saving…' : 'Save answer'} <CheckCircle2 size={15}/></button>}
           <button className="cbt-secondary" disabled={current === questionRows.length - 1} onClick={() => setCurrent((value) => value + 1)}>Next <ArrowRight size={15}/></button>
         </div>
