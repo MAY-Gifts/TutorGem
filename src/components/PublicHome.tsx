@@ -76,16 +76,13 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
   const [activeSlide, setActiveSlide] = useState(0)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [carouselPaused, setCarouselPaused] = useState(false)
-  const [page, setPage] = useState<'home' | 'examinations' | 'why' | 'advice'>('home')
+  const routeToPage = (): 'home' | 'examinations' | 'why' | 'advice' => ({ '/examinations': 'examinations', '/why-tutorgem': 'why', '/study-advice': 'advice' } as Record<string, 'home' | 'examinations' | 'why' | 'advice'>)[window.location.pathname] || 'home'
+  const [page, setPage] = useState<'home' | 'examinations' | 'why' | 'advice'>(routeToPage)
 
   useEffect(() => {
-    const syncPage = () => {
-      const route = window.location.hash.replace('#', '')
-      if (route === 'home' || route === 'examinations' || route === 'why' || route === 'advice') setPage(route)
-    }
-    syncPage()
-    window.addEventListener('hashchange', syncPage)
-    return () => window.removeEventListener('hashchange', syncPage)
+    const syncPage = () => setPage(routeToPage())
+    window.addEventListener('popstate', syncPage)
+    return () => window.removeEventListener('popstate', syncPage)
   }, [])
 
   useEffect(() => {
@@ -117,13 +114,13 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
   }, [carouselPaused])
 
   const currentSlide = slides[activeSlide]
-  const navigate = (next: 'home' | 'examinations' | 'why' | 'advice') => { setPage(next); setMobileOpen(false); window.history.pushState(null, '', `#${next}`); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const navigate = (next: 'home' | 'examinations' | 'why' | 'advice') => { setPage(next); setMobileOpen(false); const paths = { home: '/', examinations: '/examinations', why: '/why-tutorgem', advice: '/study-advice' }; window.history.pushState(null, '', paths[next]); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const jumpTo = (_id: string) => navigate('examinations')
   const moveSlide = (direction: number) => setActiveSlide((current) => (current + direction + slides.length) % slides.length)
 
   return <div className="public-home premium-home">
     <header className="public-nav premium-nav">
-      <a className="public-brand" href="#home" aria-label="TutorGem home">
+      <a className="public-brand" href="/" onClick={(event) => { event.preventDefault(); navigate("home") }} aria-label="TutorGem home">
         <span className="public-brand-mark"><img src="/tutorgem-logo.svg" alt=""/></span>
         <span><b>TutorGem</b><small>LEARN · PRACTISE · EXCEL</small></span>
       </a>
@@ -204,6 +201,12 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
             </article>
           })}
         </div>
+        <div className="tg-editorial-grid">
+          <article><span>01 · KNOW YOUR FORMAT</span><h3>Understand what you are preparing for.</h3><p>Each examination has its own structure, subject combinations and expectations. Confirm the subjects relevant to your intended course or school requirements, then use the right pathway to guide your preparation.</p></article>
+          <article><span>02 · BUILD YOUR FOUNDATION</span><h3>Study topics before chasing scores.</h3><p>Use your syllabus, class notes and textbooks to understand core concepts. Then use practice questions to test recall, application and the areas that need another review.</p></article>
+          <article><span>03 · PRACTISE CONSISTENTLY</span><h3>Turn preparation into a repeatable routine.</h3><p>Short, focused sessions help you maintain momentum. Review explanations after every practice set and keep a note of recurring mistakes.</p></article>
+        </div>
+        <div className="tg-info-band"><div><span className="premium-overline">READY TO GET STARTED?</span><h3>Choose your pathway and make a study plan.</h3><p>TutorGem helps bring your question practice and progress into one learning space.</p></div><button className="premium-primary" onClick={onSignUp}>Create a student account <ArrowRight size={16}/></button></div>
       </section>}
 
       {page === 'why' && <section className="premium-why premium-page-section" id="why-tutorgem">
@@ -216,6 +219,8 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
             return <article key={benefit.title}><span className="premium-benefit-index">0{index + 1}</span><div className="premium-benefit-icon"><Icon size={21}/></div><h3>{benefit.title}</h3><p>{benefit.copy}</p></article>
           })}
         </div>
+        <div className="tg-why-story"><div><span className="premium-overline">THE IDEA BEHIND TUTORGEM</span><h3>Preparation should feel clearer, not more complicated.</h3><p>Students often have notes, textbooks, past questions and study targets scattered across different places. TutorGem is designed to give practice a more organised home: choose an examination pathway, work through questions, learn from feedback and use your activity to decide what to revise next.</p></div><div className="tg-why-points"><p><CheckCircle2/> <b>Purposeful practice</b><span>Spend time answering questions connected to your goals.</span></p><p><CheckCircle2/> <b>Useful feedback</b><span>Use explanations to understand concepts, not just mark answers.</span></p><p><CheckCircle2/> <b>Visible progress</b><span>Review your activity and spot subjects that deserve more attention.</span></p><p><CheckCircle2/> <b>A personal learning space</b><span>Keep your learning journey together under your own account.</span></p></div></div>
+        <div className="tg-info-band"><div><span className="premium-overline">LEARN · PRACTISE · EXCEL</span><h3>Make every study session count.</h3><p>Start with one subject, one practice set and one improvement at a time.</p></div><button className="premium-primary" onClick={onSignUp}>Start learning <ArrowRight size={16}/></button></div>
       </section>}
 
       {page === 'advice' && <section className="premium-study premium-page-section" id="study-advice">
@@ -226,6 +231,14 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
         <div className="premium-tip-grid">
           {studyTips.map((tip) => <article key={tip.number}><div><span>{tip.number}</span><small>{tip.tag}</small></div><h3>{tip.title}</h3><p>{tip.copy}</p></article>)}
         </div>
+        <div className="tg-advice-content">
+          <article><span>04</span><div><h3>Use active recall</h3><p>Close your notes and try to explain a concept in your own words. Answer a few questions from memory before checking the material. This reveals what you can actually retrieve.</p></div></article>
+          <article><span>05</span><div><h3>Mix learning with timed practice</h3><p>First learn without rushing. As your confidence improves, introduce timed sessions so you can practise managing the exam clock without sacrificing understanding.</p></div></article>
+          <article><span>06</span><div><h3>Protect your focus</h3><p>Keep distractions away during a study block, set one clear goal and take a short break between sessions. A focused 30 minutes can be more useful than two distracted hours.</p></div></article>
+          <article><span>07</span><div><h3>Review mistakes in a mistake log</h3><p>Write down the topic, why your answer was wrong and what idea you need to remember. Revisit the log every week to check whether the same errors are repeating.</p></div></article>
+          <article><span>08</span><div><h3>Plan your week, then adjust</h3><p>Give more time to difficult subjects, but do not abandon the ones you already understand. At the end of each week, review what worked and reset realistic targets.</p></div></article>
+        </div>
+        <div className="tg-info-band"><div><span className="premium-overline">PUT THE ADVICE INTO ACTION</span><h3>Build a routine you can keep.</h3><p>Use TutorGem practice sessions to turn good study habits into steady progress.</p></div><button className="premium-primary" onClick={onSignUp}>Create your study space <ArrowRight size={16}/></button></div>
       </section>}
 
       {page === 'home' && <>
@@ -246,7 +259,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
     </main>
 
     <footer className="premium-footer">
-      <a className="public-brand" href="#home" onClick={(event) => { event.preventDefault(); navigate("home") }}><span className="public-brand-mark"><GraduationCap size={21}/></span><span><b>TutorGem</b><small>LEARN · PRACTISE · EXCEL</small></span></a>
+      <a className="public-brand" href="#home" onClick={(event) => { event.preventDefault(); navigate("home") }}><span className="public-brand-mark"><img src="/tutorgem-logo.svg" alt=""/></span><span><b>TutorGem</b><small>LEARN · PRACTISE · EXCEL</small></span></a>
       <nav className="premium-footer-links" aria-label="Footer navigation"><button onClick={() => navigate("home")}>Home</button><button onClick={() => navigate("examinations")}>Examinations</button><button onClick={() => navigate("why")}>Why TutorGem</button><button onClick={() => navigate("advice")}>Study Advice</button><button onClick={onSignIn}>Student sign in</button></nav>
       <div className="premium-copyright">© {new Date().getFullYear()} TutorGem · A product of KOASTA Technologies</div>
     </footer>
