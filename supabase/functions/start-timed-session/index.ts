@@ -45,16 +45,16 @@ Deno.serve(async (req: Request) => {
   const count = body.question_count;
   const examId = body.exam_id || null;
   const subjectIds = Array.isArray(body.subject_ids) ? [...new Set(body.subject_ids)] : [];
-  if (!["JAMB", "WAEC", "NECO", "GENERAL"].includes(examType)) return json({ error: "Choose JAMB, WAEC, NECO or General Practice." }, 400);
+  if (!["JAMB", "WAEC", "NECO", "POST_UTME", "GENERAL"].includes(examType)) return json({ error: "Choose JAMB, WAEC, NECO or General Practice." }, 400);
 
   if (mode === "practice") {
     if (![40,80,120].includes(count as number) || subjectIds.length < 1 || subjectIds.some(id => !uuid(id)) || examId) return json({ error: "Choose a valid practice size and at least one subject." }, 400);
   } else if (mode === "full_exam") {
     if (examType === "JAMB") {
       if (count !== 180 || subjectIds.length !== 3 || subjectIds.some(id => !uuid(id)) || examId) return json({ error: "A JAMB mock requires exactly three additional subjects." }, 400);
-    } else if ((examType === "WAEC" || examType === "NECO") && uuid(examId) && subjectIds.length === 0) {
+    } else if ((examType === "WAEC" || examType === "NECO" || examType === "POST_UTME") && uuid(examId) && subjectIds.length === 0) {
       // The selected published subject paper is resolved and validated below.
-    } else return json({ error: "Full exam mode requires a JAMB mock or a published WAEC/NECO subject paper." }, 400);
+    } else return json({ error: "Full exam mode requires a JAMB mock or a published WAEC, NECO or Post-UTME subject paper." }, 400);
   } else return json({ error: "Choose Practice Mode or Full Exam Mode." }, 400);
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -69,7 +69,7 @@ Deno.serve(async (req: Request) => {
   let duration = mode === "full_exam" ? 7200 : count === 40 ? 1500 : count === 80 ? 2400 : 4200;
   let resolvedExamId: string | null = null;
 
-  if (mode === "full_exam" && (examType === "WAEC" || examType === "NECO")) {
+  if (mode === "full_exam" && (examType === "WAEC" || examType === "NECO" || examType === "POST_UTME")) {
     const { data: paper, error: paperError } = await admin.from("exams")
       .select("id,title,exam_type,duration_minutes,total_questions,is_published")
       .eq("id", examId).eq("exam_type", examType).eq("is_published", true).single();
@@ -83,7 +83,7 @@ Deno.serve(async (req: Request) => {
     if (selected.length !== paper.total_questions || selected.length < 1) return json({ error: "This subject paper is incomplete. Please choose another paper." }, 409);
     selected = shuffle(selected);
     allSubjectIds = [...new Set(selected.map(row => row.subject_id))];
-    if (allSubjectIds.length !== 1) return json({ error: "The selected WAEC/NECO paper must contain questions from exactly one subject." }, 409);
+    if (allSubjectIds.length !== 1) return json({ error: "The selected board paper must contain questions from exactly one subject." }, 409);
     duration = Math.max(300, Number(paper.duration_minutes) * 60);
     resolvedExamId = paper.id;
   } else {
