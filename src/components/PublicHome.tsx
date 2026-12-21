@@ -79,6 +79,16 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
   const [page, setPage] = useState<'home' | 'examinations' | 'why' | 'advice'>('home')
 
   useEffect(() => {
+    const syncPage = () => {
+      const route = window.location.hash.replace('#', '')
+      if (route === 'home' || route === 'examinations' || route === 'why' || route === 'advice') setPage(route)
+    }
+    syncPage()
+    window.addEventListener('hashchange', syncPage)
+    return () => window.removeEventListener('hashchange', syncPage)
+  }, [])
+
+  useEffect(() => {
     if (!client) return
     const db = client as SupabaseClient
     let cancelled = false
@@ -107,7 +117,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
   }, [carouselPaused])
 
   const currentSlide = slides[activeSlide]
-  const navigate = (next: 'home' | 'examinations' | 'why' | 'advice') => { setPage(next); setMobileOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const navigate = (next: 'home' | 'examinations' | 'why' | 'advice') => { setPage(next); setMobileOpen(false); window.history.pushState(null, '', `#${next}`); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const jumpTo = (_id: string) => navigate('examinations')
   const moveSlide = (direction: number) => setActiveSlide((current) => (current + direction + slides.length) % slides.length)
 
