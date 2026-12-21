@@ -5,6 +5,7 @@ import { buildAnswerSheet, countAnsweredAnswers, getRemainingSeconds, getSaveabl
 
 type Exam = { id: string; title: string; exam_type: string; description: string | null; duration_minutes: number; total_questions: number; instructions: string | null }
 type Question = { id: string; question_text: string; options: string[]; topic: string | null; difficulty: string; question_image_url?: string | null; source_year?: number | null; subject_id?: string }
+type PracticeSubject = { id: string; name: string; questionCount: number }
 type Props = { client: SupabaseClient; initialPractice?: boolean; initialQuestionId?: string | null; onClearQuestion?: () => void; onMessage: (message: string) => void }
 type Review = { question_id: string; selected_option: number | null; correct_option: number; is_correct: boolean; explanation: string | null }
 
@@ -50,6 +51,15 @@ export default function ExamExperience({ client, initialPractice = false, initia
   const [practiceFeedback, setPracticeFeedback] = useState<{is_correct:boolean;correct_option:number;explanation:string|null}|null>(null)
   const [practiceSubmitting, setPracticeSubmitting] = useState(false)
   const [seenPracticeQuestionIds, setSeenPracticeQuestionIds] = useState<Set<string>>(new Set())
+  const [practiceSubjects, setPracticeSubjects] = useState<PracticeSubject[]>([])
+  const [practiceSubjectId, setPracticeSubjectId] = useState('')
+  const [practiceDifficulty, setPracticeDifficulty] = useState('any')
+  const [practiceQuestionCount, setPracticeQuestionCount] = useState(10)
+  const [practiceSession, setPracticeSession] = useState<Question[]>([])
+  const [practiceSessionIndex, setPracticeSessionIndex] = useState(0)
+  const [practiceSessionCorrect, setPracticeSessionCorrect] = useState(0)
+  const [practiceSessionAnswered, setPracticeSessionAnswered] = useState(0)
+  const [practiceSessionComplete, setPracticeSessionComplete] = useState(false)
   const submitRef = useRef<() => void>(() => {})
   const submitLockRef = useRef(false)
   const deadlineRef = useRef<number | null>(null)
@@ -68,10 +78,32 @@ export default function ExamExperience({ client, initialPractice = false, initia
   useEffect(() => { void loadExams() }, [])
 
   useEffect(() => {
+    if (!initialPractice) return
+    let cancelled = false
+    async function loadPracticeSubjects() {
+      const [{ data: subjects }, { data: questions, error }] = await Promise.all([
+        client.from('subjects').select('id,name').eq('is_active', true).order('name'),
+        client.from('questions').select('subject_id').eq('is_published', true).limit(5000)
+      ])
+      if (cancelled) return
+      if (error) { onMessage('Could not load practice subjects. Please refresh and try again.'); return }
+      const counts = new Map<string, number>()
+      ;(questions || []).forEach((row: {subject_id:string}) => counts.set(row.subject_id, (counts.get(row.subject_id) || 0) + 1))
+      const available = (subjects || []).map((subject: {id:string;name:string}) => ({...subject, questionCount: counts.get(subject.id) || 0})).filter((subject: PracticeSubject) => subject.questionCount > 0)
+      setPracticeSubjects(available)
+      if (available.length) setPracticeSubjectId(current => current || available[0].id)
+    }
+    void loadPracticeSubjects()
+    return () => { cancelled = true }
+  }, [client, initialPractice, onMessage])
+
+  useEffect(() => {
     let cancelled = false
     async function loadTargetedQuestion() {
       if (!initialQuestionId) { setTargetedQuestion(null); setTargetedQuestionLoading(false); return }
       setTargetedQuestion(null)
+      setPracticeSession([])
+      setPracticeSessionComplete(false)
       setTargetedQuestionLoading(true)
       const { data, error } = await client.from('questions')
         .select('id,question_text,options,topic,difficulty,question_image_url,source_year,subject_id')
@@ -127,26 +159,33 @@ export default function ExamExperience({ client, initialPractice = false, initia
 
 
   async function startQuickPractice() {
+    if (!practiceSubjectId) { onMessage('Choose a subject before starting practice.'); return }
     setTargetedQuestionLoading(true)
     setPracticeFeedback(null)
     setPracticeSelectedOption(null)
-    const { data: ids, error } = await client.from('questions').select('id').eq('is_published', true).limit(500)
-    if (error || !ids?.length) {
-      onMessage('Practice questions are unavailable right now. Please try again.')
+    setPracticeSessionComplete(false)
+    let query = client.from('questions')
+      .select('id,question_text,options,topic,difficulty,question_image_url,source_year,subject_id')
+      .eq('subject_id', practiceSubjectId).eq('is_published', true)
+    if (practiceDifficulty !== 'any') query = query.eq('difficulty', practiceDifficulty)
+    const { data, error } = await query.limit(500)
+    if (error || !data?.length) {
+      onMessage(error ? 'Could not load questions for this practice session.' : 'No published questions match this subject and difficulty yet.')
       setTargetedQuestionLoading(false)
       return
     }
-    const chosen = ids[Math.floor(Math.random() * ids.length)]
-    const { data, error: questionError } = await client.from('questions')
-      .select('id,question_text,options,topic,difficulty,question_image_url,source_year,subject_id')
-      .eq('id', chosen.id).eq('is_published', true).maybeSingle()
-    if (questionError || !data) onMessage('Could not load a practice question. Please try again.')
-    else {
-      setTargetedQuestion(data as Question)
-      setSeenPracticeQuestionIds(new Set([data.id]))
-      setPracticeSelectedOption(null)
-      setPracticeFeedback(null)
-    }
+    const shuffled = [...data]
+    for (let i = shuffled.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]] }
+    const session = shuffled.slice(0, Math.min(practiceQuestionCount, shuffled.length)) as Question[]
+    setPracticeSession(session)
+    setPracticeSessionIndex(0)
+    setPracticeSessionCorrect(0)
+    setPracticeSessionAnswered(0)
+    setTargetedQuestion(session[0])
+    setSeenPracticeQuestionIds(new Set(session.map(question => question.id)))
+    setPracticeSelectedOption(null)
+    setPracticeFeedback(null)
+    if (session.length < practiceQuestionCount) onMessage(`Only ${session.length} matching questions are currently available; starting with those.`)
     setTargetedQuestionLoading(false)
   }
 
@@ -160,12 +199,29 @@ export default function ExamExperience({ client, initialPractice = false, initia
       onMessage(data?.error || error?.message || 'Your answer could not be checked. Please try again.')
     } else {
       setPracticeFeedback(data.result)
+      if (practiceSession.length) {
+        setPracticeSessionAnswered(value => value + 1)
+        if (data.result.is_correct) setPracticeSessionCorrect(value => value + 1)
+      }
     }
     setPracticeSubmitting(false)
   }
 
   async function loadNextPracticeQuestion() {
     if (!targetedQuestion || targetedQuestionLoading) return
+    if (practiceSession.length) {
+      const nextIndex = practiceSessionIndex + 1
+      if (nextIndex >= practiceSession.length) {
+        setTargetedQuestion(null)
+        setPracticeSessionComplete(true)
+        return
+      }
+      setPracticeSessionIndex(nextIndex)
+      setTargetedQuestion(practiceSession[nextIndex])
+      setPracticeSelectedOption(null)
+      setPracticeFeedback(null)
+      return
+    }
     setTargetedQuestionLoading(true)
     const { data: ids, error } = await client.from('questions').select('id')
       .eq('subject_id', targetedQuestion.subject_id).eq('is_published', true)
@@ -491,10 +547,11 @@ export default function ExamExperience({ client, initialPractice = false, initia
     </section>
   }
 
-  if (!activeExam && !result && (targetedQuestionLoading || targetedQuestion)) {
+  if (!activeExam && !result && (targetedQuestionLoading || targetedQuestion || practiceSessionComplete)) {
     if (targetedQuestionLoading || checkingAttempt) return <section className="cbt-wrap"><div className="question-preview-loading">Loading the question you selected…</div></section>
+    if (practiceSessionComplete) return <section className="cbt-wrap question-preview-wrap"><article className="question-preview-card practice-session-summary"><span className="section-kicker">PRACTICE SESSION COMPLETE</span><h2>Well done. You finished your session!</h2><div className="practice-summary-score"><strong>{practiceSessionCorrect}/{practiceSession.length}</strong><span>correct answers</span></div><p>You answered {practiceSessionAnswered} questions in {practiceSubjects.find(subject => subject.id === practiceSubjectId)?.name || 'your selected subject'}.</p><div className="practice-summary-bar"><span style={{width: `${practiceSession.length ? practiceSessionCorrect / practiceSession.length * 100 : 0}%`}}/></div><p className="practice-summary-percent">{practiceSession.length ? Math.round(practiceSessionCorrect / practiceSession.length * 100) : 0}% session accuracy</p><div className="question-preview-actions"><button className="cbt-secondary" onClick={() => {setPracticeSessionComplete(false);setPracticeSession([]);setTargetedQuestion(null)}}>Back to practice setup</button><button className="hero-cta" onClick={() => void startQuickPractice()}>Practise again <ArrowRight size={15}/></button></div></article></section>
     if (targetedQuestion) return <section className="cbt-wrap question-preview-wrap">
-      <div className="question-preview-top"><button className="cbt-back" onClick={() => { setTargetedQuestion(null); setPracticeFeedback(null); onClearQuestion?.() }}><ArrowLeft size={16}/> Back to practice</button><span className="section-kicker">INTERACTIVE PRACTICE · NO TIMER</span></div>
+      <div className="question-preview-top"><button className="cbt-back" onClick={() => { setTargetedQuestion(null); setPracticeFeedback(null); onClearQuestion?.() }}><ArrowLeft size={16}/> Back to practice</button><span className="section-kicker">INTERACTIVE PRACTICE · NO TIMER</span>{practiceSession.length > 0 && <span className="practice-session-progress">Question {practiceSessionIndex + 1} of {practiceSession.length}</span>}</div>
       <article className="question-preview-card">
         <div className="question-preview-meta"><span>{targetedQuestion.topic || 'General practice'}</span><span>{targetedQuestion.difficulty || 'Standard'}</span></div>
         <h2>{targetedQuestion.question_text}</h2>
@@ -515,7 +572,7 @@ export default function ExamExperience({ client, initialPractice = false, initia
   const categoryCount = (type: string) => type === 'ALL' ? exams.length : exams.filter(exam => exam.exam_type === type).length
   return <section className="exam-library">
     <div className="exam-library-head"><div><span className="section-kicker">{initialPractice?'PRACTICE CENTRE':'EXAMINATION LIBRARY'}</span><h2>{initialPractice?'Choose a practice exam':'Explore examinations'}</h2><p>{initialPractice?'Build speed and confidence with timed CBT practice.':'Select an examination to view available practice papers.'}</p></div><div className="library-count"><FileText size={17}/><b>{exams.length}</b><span>published exams</span></div></div>
-    {initialPractice && <article className="quick-practice-card"><div><span className="section-kicker">START LEARNING NOW</span><h3>Quick question practice</h3><p>Answer one question at a time, get instant feedback and learn from clear explanations. No timer and no exam attempt.</p></div><button className="hero-cta" onClick={() => void startQuickPractice()} disabled={targetedQuestionLoading}>{targetedQuestionLoading ? 'Loading…' : 'Start quick practice'} <ArrowRight size={16}/></button></article>}
+    {initialPractice && <article className="quick-practice-card practice-setup-card"><div className="practice-setup-intro"><span className="section-kicker">PERSONALISED PRACTICE</span><h3>Build a focused study session</h3><p>Choose a subject, set your difficulty and decide how many questions to tackle. Get instant feedback after every answer. No timer and no formal exam attempt.</p></div><div className="practice-setup-controls"><label><span>Subject</span><select value={practiceSubjectId} onChange={event=>setPracticeSubjectId(event.target.value)} disabled={!practiceSubjects.length}><option value="">Choose a subject</option>{practiceSubjects.map(subject=><option key={subject.id} value={subject.id}>{subject.name} · {subject.questionCount} questions</option>)}</select></label><label><span>Difficulty</span><select value={practiceDifficulty} onChange={event=>setPracticeDifficulty(event.target.value)}><option value="any">All levels</option><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></label><label><span>Questions</span><select value={practiceQuestionCount} onChange={event=>setPracticeQuestionCount(Number(event.target.value))}><option value={5}>5 questions</option><option value={10}>10 questions</option><option value={15}>15 questions</option><option value={20}>20 questions</option><option value={30}>30 questions</option></select></label><button className="hero-cta" onClick={() => void startQuickPractice()} disabled={targetedQuestionLoading || !practiceSubjectId}>{targetedQuestionLoading ? 'Preparing session…' : 'Start practice session'} <ArrowRight size={16}/></button></div></article>}
     <div className="exam-library-tools"><label className="exam-search"><Search size={16}/><input type="search" value={searchQuery} onChange={event=>setSearchQuery(event.target.value)} placeholder="Search exam papers by title or category" aria-label="Search exam papers"/>{searchQuery&&<button type="button" onClick={()=>setSearchQuery('')} aria-label="Clear search"><X size={15}/></button>}</label><span className="exam-results-count">{visible.length} {visible.length===1?'paper':'papers'} found</span></div>
     <div className="exam-filters">{['ALL','JAMB','WAEC','NECO','POST_UTME','GENERAL'].map(type=><button key={type} className={filter===type?'active':''} onClick={()=>setFilter(type)}>{type==='ALL'?'All exams':type.replace('_',' ')} <span>{categoryCount(type)}</span></button>)}</div>
     {checkingAttempt&&!activeExam&&<div className="library-empty">Checking for an unfinished examination…</div>}{loading?<div className="library-empty">Loading examination library…</div>:visible.length?<div className="library-grid">{visible.map(exam=><article className={`library-card ${examColors[exam.exam_type]||''}`} key={exam.id}><div className="library-card-top"><span className="library-brand">{exam.exam_type.replace('_',' ')}</span><span className="library-arrow"><ArrowRight size={17}/></span></div><h3>{exam.title}</h3><p>{exam.description||'Timed examination practice designed to help you prepare with confidence.'}</p><div className="library-meta"><span><FileText size={14}/>{exam.total_questions} questions</span><span><Clock3 size={14}/>{exam.duration_minutes} minutes</span></div><button className="library-start" disabled={checkingAttempt} onClick={()=>setInstructionsOpen(exam)}>{checkingAttempt?'Checking your exam…':'View exam'} <ArrowRight size={15}/></button></article>)}</div>:<div className="library-empty"><div className="empty-icon"><GraduationCap size={28}/></div><h3>{normalizedSearch || filter !== 'ALL' ? 'No matching exams found' : 'No published exams yet'}</h3><p>{normalizedSearch || filter !== 'ALL' ? 'Try a different search term or choose another examination category.' : 'New practice papers will appear here when they are published by the TutorGem team.'}</p>{(normalizedSearch || filter !== 'ALL')&&<button className="library-reset" onClick={()=>{setSearchQuery('');setFilter('ALL')}}>Clear search and filters</button>}</div>}
