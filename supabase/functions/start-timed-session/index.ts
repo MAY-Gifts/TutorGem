@@ -68,7 +68,8 @@ Deno.serve(async (req: Request) => {
       if (pool.length < 40) return json({ error: "Each selected subject needs at least 40 published questions." }, 400);
       selected.push(...pool.slice(0,40));
     }
-    selected = shuffle(selected);
+    // Keep JAMB subject sections in order: English first, then the three selected subjects.
+    // Questions are shuffled within each subject pool rather than interleaved across subjects.
   }
   const duration = mode === "full_exam" ? 7200 : count === 40 ? 1500 : count === 80 ? 2400 : 4200;
   const { data: session, error: sessionError } = await admin.from("timed_sessions").insert({
