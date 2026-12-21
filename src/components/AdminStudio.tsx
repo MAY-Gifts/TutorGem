@@ -163,7 +163,7 @@ export default function AdminStudio({ client, onMessage }: Props) {
       <button className={tab === 'bank' ? 'active' : ''} onClick={() => setTab('bank')}>Bank health</button>
       <button className={tab === 'users' ? 'active' : ''} onClick={() => { setTab('users'); void loadUsers() }}>Users</button>
       <button className={tab === 'activity' ? 'active' : ''} onClick={() => { setTab('activity'); void loadActivity() }}>Activity</button>
-      <button className="admin-refresh" onClick={refresh} title="Refresh"><RefreshCw size={15}/></button>
+      <button className="admin-refresh" onClick={() => tab === 'users' ? void loadUsers() : tab === 'activity' ? void loadActivity() : void refresh()} title="Refresh"><RefreshCw size={15}/></button>
     </div>
     {tab === 'subjects' && <div className="admin-columns">
       <form className="admin-form" onSubmit={createSubject}><h3><Plus size={17}/> Add a subject</h3><label>Subject name<input required value={subjectName} onChange={e => setSubjectName(e.target.value)} placeholder="e.g. Mathematics"/></label><label>Description<textarea value={subjectDescription} onChange={e => setSubjectDescription(e.target.value)} placeholder="Short description (optional)"/></label><button className="hero-cta" disabled={busy}>Create subject <Plus size={15}/></button></form>
