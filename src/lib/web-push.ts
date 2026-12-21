@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-const publicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
+// Public VAPID key is intentionally client-visible; keep the matching private key in Supabase Edge Function secrets only.
+const publicKey = 'BFa_ypNjA13vUPNBKKZpH2-Vvekl2b60Ly6RRX5BxxmcIfpK9daZLgfcl1k2-pKUW7Z9wWfmXbLiGz0CzWTVgcQ'
 
 function decodeBase64Url(value: string) {
   const padding = '='.repeat((4 - value.length % 4) % 4)
@@ -30,8 +31,7 @@ export async function getWebPushState() {
 
 export async function enableWebPush(client: SupabaseClient) {
   if (!supportsWebPush()) throw new Error('This browser does not support web push notifications. Try Chrome on Android, laptop or Chromebook.')
-  if (!publicKey) throw new Error('TutorGem push notifications are not configured yet. The public VAPID key must be added to the website environment.')
-  const { data: auth, error: authError } = await client.auth.getUser()
+    const { data: auth, error: authError } = await client.auth.getUser()
   if (authError || !auth.user) throw new Error('Sign in before enabling device notifications.')
 
   const permission = Notification.permission === 'granted'
