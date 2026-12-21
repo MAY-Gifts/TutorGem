@@ -66,7 +66,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
     });
     setAnswers(restored);
     setSession(active);
-    const firstUnanswered = mapped.findIndex((row) => !restored[row.question_id]);
+    const firstUnanswered = mapped.findIndex((row) => restored[row.question_id] === undefined);
     setCurrent(firstUnanswered >= 0 ? firstUnanswered : 0);
     setSecondsLeft(Math.max(0, Math.ceil((new Date(active.expires_at).getTime() - Date.now()) / 1000)));
     if (restore) setRestoreMessage('Your unfinished session has been restored. Your saved answers are ready.');
