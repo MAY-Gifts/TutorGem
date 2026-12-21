@@ -45,6 +45,26 @@ export default function App() {
     })
     return () => listener.subscription.unsubscribe()
   }, [])
+  useEffect(() => {
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+      navigator.serviceWorker.register('/sw.js').catch(error => console.warn('TutorGem service worker registration failed:', error))
+    }
+    const handlePushNavigation = (event: MessageEvent) => {
+      if (event.data?.type === 'TUTORGEM_NAVIGATE' && typeof event.data.path === 'string') {
+        setActive(event.data.path)
+      }
+    }
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', handlePushNavigation)
+    const requestedPage = new URLSearchParams(window.location.search).get('open')
+    const validPages = ['Overview', 'Notifications', 'Exams', 'Subjects', 'Practice', 'Saved Questions', 'My Progress', 'Settings']
+    if (requestedPage && validPages.includes(requestedPage)) {
+      setActive(requestedPage)
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+    return () => {
+      if ('serviceWorker' in navigator) navigator.serviceWorker.removeEventListener('message', handlePushNavigation)
+    }
+  }, [])
   async function loadProfile() {
     if (!supabase) return
     const { data: userData } = await supabase.auth.getUser()
