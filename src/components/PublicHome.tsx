@@ -259,7 +259,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
     </main>
 
     <footer className="premium-footer">
-      <a className="public-brand" href="#home" onClick={(event) => { event.preventDefault(); navigate("home") }}><span className="public-brand-mark"><img src="/tutorgem-logo.svg" alt=""/></span><span><b>TutorGem</b><small>LEARN · PRACTISE · EXCEL</small></span></a>
+      <a className="public-brand" href="/" onClick={(event) => { event.preventDefault(); navigate("home") }}><span className="public-brand-mark"><img src="/tutorgem-logo.svg" alt=""/></span><span><b>TutorGem</b><small>LEARN · PRACTISE · EXCEL</small></span></a>
       <nav className="premium-footer-links" aria-label="Footer navigation"><button onClick={() => navigate("home")}>Home</button><button onClick={() => navigate("examinations")}>Examinations</button><button onClick={() => navigate("why")}>Why TutorGem</button><button onClick={() => navigate("advice")}>Study Advice</button><button onClick={onSignIn}>Student sign in</button></nav>
       <div className="premium-copyright">© {new Date().getFullYear()} TutorGem · A product of KOASTA Technologies</div>
     </footer>
