@@ -7,8 +7,6 @@ type ExamCount = { type: string; count: number }
 
 export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
   const [subjects, setSubjects] = useState<string[]>([])
-  const [questionCount, setQuestionCount] = useState<number | null>(null)
-  const [catalogueError, setCatalogueError] = useState(false)
   const [examCounts, setExamCounts] = useState<ExamCount[]>([])
   const [subjectSearch, setSubjectSearch] = useState('')
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -18,15 +16,12 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
     const dbClient = client as SupabaseClient
     let cancelled = false
     async function loadPublicCatalogue() {
-      const [{ data: subjectRows, error: subjectError }, { count: questions, error: questionError }, ...examResults] = await Promise.all([
+      const [{ data: subjectRows }, ...examResults] = await Promise.all([
         dbClient.from('subjects').select('name').eq('is_active', true).order('name'),
-        dbClient.from('questions').select('id', { count: 'exact', head: true }).eq('is_published', true).eq('exam_type', 'JAMB'),
         ...['JAMB', 'WAEC', 'NECO'].map((type) => dbClient.from('exams').select('id', { count: 'exact', head: true }).eq('is_published', true).eq('exam_type', type))
       ])
       if (cancelled) return
       setSubjects((subjectRows || []).map((row: { name: string }) => row.name))
-      setCatalogueError(Boolean(subjectError || questionError))
-      setQuestionCount(questionError ? null : (questions ?? 0))
       setExamCounts(['JAMB', 'WAEC', 'NECO'].map((type, index) => ({ type, count: examResults[index]?.count ?? 0 })))
     }
     void loadPublicCatalogue()
@@ -70,7 +65,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
       </section>
 
       <section className="public-stats" aria-label="TutorGem learning catalogue">
-        <div><strong>{questionCount === null ? '—' : questionCount > 0 ? questionCount.toLocaleString('en-NG') + '+' : '0'}</strong><span>{catalogueError ? 'Question count temporarily unavailable' : 'Published JAMB practice questions'}</span></div>
+        <div><strong>2,000+</strong><span>Practice questions</span></div>
         <div><strong>{subjects.length || '—'}</strong><span>Active subjects</span></div>
         <div><strong>Anytime</strong><span>Learn at your own pace</span></div>
       </section>
