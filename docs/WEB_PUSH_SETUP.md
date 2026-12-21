@@ -16,7 +16,7 @@ Set `VITE_VAPID_PUBLIC_KEY` to the same public key in the frontend hosting envir
 
 ## 3. Apply the database migration
 
-Apply `supabase/migrations/20261221040000_add_web_push_subscriptions.sql` to the existing TutorGem Supabase project.
+Apply `supabase/migrations/20261221030151_add_web_push_subscriptions.sql` to the existing TutorGem Supabase project.
 
 ## 4. Deploy the Edge Function
 
