@@ -42,8 +42,8 @@ const slides = [
     title: 'Your effort deserves a smarter study space.',
     description: 'Bring your preparation together with subject practice, helpful feedback and a personal learning journey.',
     action: 'Create your free account',
-    image: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1800&q=88',
-    alt: 'Student using a laptop to study',
+    image: 'https://images.pexels.com/photos/34162709/pexels-photo-34162709/free-photo-of-group-of-nigerian-schoolchildren-in-classroom.jpeg?auto=compress&dpr=1&h=1200&w=1800',
+    alt: 'Nigerian schoolchildren in uniform learning together in a classroom',
     tone: 'platform'
   }
 ]
