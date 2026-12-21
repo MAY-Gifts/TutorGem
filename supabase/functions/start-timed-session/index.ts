@@ -73,6 +73,7 @@ Deno.serve(async (req: Request) => {
     if (selected.length !== paper.total_questions || selected.length < 1) return json({ error: "This subject paper is incomplete. Please choose another paper." }, 409);
     selected = shuffle(selected);
     allSubjectIds = [...new Set(selected.map(row => row.subject_id))];
+    if (allSubjectIds.length !== 1) return json({ error: "The selected WAEC/NECO paper must contain questions from exactly one subject." }, 409);
     duration = Math.max(300, Number(paper.duration_minutes) * 60);
     resolvedExamId = paper.id;
   } else {
