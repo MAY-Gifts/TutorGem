@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "TutorGem — Exam Preparation",
+  "short_name": "TutorGem",
+  "description": "Prepare smarter and achieve more with TutorGem.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#EAF5FF",
+  "theme_color": "#164B9B",
+  "icons": [
+    {
+      "src": "/icons/tutorgem-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
