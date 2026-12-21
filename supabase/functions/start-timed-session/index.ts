@@ -4,6 +4,16 @@ const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const uuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const shuffle = <T,>(items: T[]): T[] => { const out = [...items]; for (let i = out.length - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [out[i], out[j]] = [out[j], out[i]]; } return out; };
+const dedupeByStem = (rows: any[]) => {
+  const seen = new Set<string>();
+  return rows.filter(row => {
+    const stem = String(row.question_text || '').trim().toLowerCase().replace(/\\s+/g, ' ');
+    const key = row.subject_id + '|' + stem;
+    if (!stem || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
 const balancedPick = (rows: any[], subjectIds: string[], count: number) => {
   const pools = subjectIds.map(id => shuffle(rows.filter(row => row.subject_id === id)));
   const chosen: any[] = [];
@@ -90,7 +100,7 @@ Deno.serve(async (req: Request) => {
     const rows: any[] = [];
     const pageSize = 1000;
     for (let offset = 0; offset < 10000; offset += pageSize) {
-      let query = admin.from("questions").select("id,subject_id,options")
+      let query = admin.from("questions").select("id,subject_id,question_text,options")
         .in("subject_id", allSubjectIds).eq("is_published", true);
       if (examType !== "GENERAL") query = query.eq("exam_type", examType);
       const { data, error } = await query.range(offset, offset + pageSize - 1);
@@ -99,16 +109,17 @@ Deno.serve(async (req: Request) => {
       if (!data || data.length < pageSize) break;
     }
 
+    const uniqueRows = dedupeByStem(rows);
     if (mode === "practice") {
-      if (rows.length < (count as number)) return json({ error: "There are not enough published questions across those subjects for this session. Choose more subjects or a smaller session." }, 400);
-      selected = balancedPick(rows, subjectIds, count as number);
+      if (uniqueRows.length < (count as number)) return json({ error: "There are not enough published questions across those subjects for this session. Choose more subjects or a smaller session." }, 400);
+      selected = balancedPick(uniqueRows, subjectIds, count as number);
     } else {
       const englishId = allSubjectIds[0];
-      const englishPool = shuffle(rows.filter(q => q.subject_id === englishId));
+      const englishPool = shuffle(uniqueRows.filter(q => q.subject_id === englishId));
       if (englishPool.length < 60) return json({ error: "The JAMB Use of English question bank needs at least 60 published questions." }, 400);
       selected = englishPool.slice(0, 60);
       for (const subjectId of subjectIds) {
-        const pool = shuffle(rows.filter(q => q.subject_id === subjectId));
+        const pool = shuffle(uniqueRows.filter(q => q.subject_id === subjectId));
         if (pool.length < 40) return json({ error: "Each selected JAMB subject needs at least 40 published questions." }, 400);
         selected.push(...pool.slice(0, 40));
       }
