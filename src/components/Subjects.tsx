@@ -51,7 +51,7 @@ export default function Subjects({ client, onExploreExams }: Props) {
         .select('exam_type', { count: 'exact' })
         .eq('subject_id', subject.id)
         .eq('is_published', true)
-      const types = [...new Set((questionRows || []).map((row: { exam_type: string }) => row.exam_type)
+      const types: string[] = [...new Set<string>((questionRows || []).map((row: { exam_type: string }) => row.exam_type)
         .filter((type: string) => ['JAMB', 'WAEC', 'NECO'].includes(type)))]
       return { ...subject, questionCount: questionError ? null : (count || 0), examTypes: types }
     }))
