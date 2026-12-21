@@ -10,9 +10,9 @@ In Supabase Dashboard → Edge Functions → Secrets, add:
 
 Never put the private key in Vite environment variables or GitHub.
 
-## 2. Website environment
+## 2. Frontend public key
 
-Set `VITE_VAPID_PUBLIC_KEY` to the same public key in the frontend hosting environment, then rebuild/redeploy the website. The public key is safe to expose.
+The public VAPID key is configured in `src/lib/web-push.ts`. It is intentionally public and safe to ship to browsers. The private key must remain in Supabase Edge Function secrets.
 
 ## 3. Apply the database migration
 
