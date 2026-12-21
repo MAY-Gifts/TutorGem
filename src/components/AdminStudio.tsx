@@ -89,6 +89,15 @@ export default function AdminStudio({ client, onMessage }: Props) {
     } catch (error) { onMessage(error instanceof Error ? error.message : 'Could not create subject.') }
     setBusy(false)
   }
+  async function setSubjectActive(item: Subject) {
+    setBusy(true)
+    try {
+      await invoke({ action: 'set_subject_active', subject_id: item.id, is_active: !item.is_active })
+      onMessage(item.is_active ? 'Subject deactivated.' : 'Subject reactivated.')
+      await refresh()
+    } catch (error) { onMessage(error instanceof Error ? error.message : 'Could not update subject.') }
+    setBusy(false)
+  }
   async function createExam(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
@@ -167,7 +176,7 @@ export default function AdminStudio({ client, onMessage }: Props) {
     </div>
     {tab === 'subjects' && <div className="admin-columns">
       <form className="admin-form" onSubmit={createSubject}><h3><Plus size={17}/> Add a subject</h3><label>Subject name<input required value={subjectName} onChange={e => setSubjectName(e.target.value)} placeholder="e.g. Mathematics"/></label><label>Description<textarea value={subjectDescription} onChange={e => setSubjectDescription(e.target.value)} placeholder="Short description (optional)"/></label><button className="hero-cta" disabled={busy}>Create subject <Plus size={15}/></button></form>
-      <div className="admin-list"><h3>Subject library <span>{subjects.length}</span></h3>{loading ? <p className="data-empty">Loading subjects…</p> : subjects.length ? subjects.map(s => <div className="admin-list-row" key={s.id}><div className="admin-list-icon"><BookOpen size={17}/></div><b>{s.name}</b><span className={s.is_active ? 'status-live' : 'status-draft'}>{s.is_active ? 'Active' : 'Inactive'}</span></div>) : <p className="data-empty">No subjects yet. Add your first subject to start building the library.</p>}</div>
+      <div className="admin-list"><h3>Subject library <span>{subjects.length}</span></h3>{loading ? <p className="data-empty">Loading subjects…</p> : subjects.length ? subjects.map(s => <div className="admin-list-row" key={s.id}><div className="admin-list-icon"><BookOpen size={17}/></div><b>{s.name}</b><span className={s.is_active ? 'status-live' : 'status-draft'}>{s.is_active ? 'Active' : 'Inactive'}</span><button type="button" className="publish-toggle" disabled={busy} onClick={() => void setSubjectActive(s)}>{s.is_active ? 'Deactivate' : 'Activate'}</button></div>) : <p className="data-empty">No subjects yet. Add your first subject to start building the library.</p>}</div>
     </div>}
     {tab === 'exams' && <div className="admin-columns">
       <form className="admin-form" onSubmit={createExam}><h3><Plus size={17}/> Create an exam</h3><label>Exam title<input required value={exam.title} onChange={e => setExam({ ...exam, title: e.target.value })} placeholder="e.g. JAMB Mathematics Mock 1"/></label><label>Exam category<select value={exam.exam_type} onChange={e => setExam({ ...exam, exam_type: e.target.value })}>{categories.map(x => <option key={x}>{x}</option>)}</select></label><label>Duration (minutes)<input type="number" min="1" max="600" required value={exam.duration_minutes} onChange={e => setExam({ ...exam, duration_minutes: e.target.value })}/></label><label>Description<textarea value={exam.description} onChange={e => setExam({ ...exam, description: e.target.value })} placeholder="What students should expect"/></label><label>Instructions<textarea value={exam.instructions} onChange={e => setExam({ ...exam, instructions: e.target.value })} placeholder="Instructions shown before the exam"/></label><button className="hero-cta" disabled={busy}>Create draft exam <Plus size={15}/></button></form>
