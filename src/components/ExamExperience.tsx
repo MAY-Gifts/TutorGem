@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { buildAnswerSheet, countAnsweredAnswers, getRemainingSeconds, getSaveableAnswers, getSafeQuestionIndex, getRemainingSecondsUntil, isCompleteAnswerSheet, mapCanonicalAnswersToDisplay, mapReviewOptionsToDisplay, orderQuestionOptions, orderQuestionsByIds, type QuestionOptionOrder } from '../lib/exam-utils'
 
 type Exam = { id: string; title: string; exam_type: string; description: string | null; duration_minutes: number; total_questions: number; instructions: string | null }
-type Question = { id: string; question_text: string; options: string[]; topic: string | null; difficulty: string; question_image_url?: string | null; source_year?: number | null }
+type Question = { id: string; question_text: string; options: string[]; topic: string | null; difficulty: string; question_image_url?: string | null; source_year?: number | null; subject_id?: string }
 type Props = { client: SupabaseClient; initialPractice?: boolean; initialQuestionId?: string | null; onClearQuestion?: () => void; onMessage: (message: string) => void }
 type Review = { question_id: string; selected_option: number | null; correct_option: number; is_correct: boolean; explanation: string | null }
 
@@ -46,6 +46,10 @@ export default function ExamExperience({ client, initialPractice = false, initia
   const [instructionsOpen, setInstructionsOpen] = useState<Exam | null>(null)
   const [targetedQuestion, setTargetedQuestion] = useState<Question | null>(null)
   const [targetedQuestionLoading, setTargetedQuestionLoading] = useState(false)
+  const [practiceSelectedOption, setPracticeSelectedOption] = useState<number | null>(null)
+  const [practiceFeedback, setPracticeFeedback] = useState<{is_correct:boolean;correct_option:number;explanation:string|null}|null>(null)
+  const [practiceSubmitting, setPracticeSubmitting] = useState(false)
+  const [seenPracticeQuestionIds, setSeenPracticeQuestionIds] = useState<Set<string>>(new Set())
   const submitRef = useRef<() => void>(() => {})
   const submitLockRef = useRef(false)
   const deadlineRef = useRef<number | null>(null)
@@ -70,7 +74,7 @@ export default function ExamExperience({ client, initialPractice = false, initia
       setTargetedQuestion(null)
       setTargetedQuestionLoading(true)
       const { data, error } = await client.from('questions')
-        .select('id,question_text,options,topic,difficulty,question_image_url,source_year')
+        .select('id,question_text,options,topic,difficulty,question_image_url,source_year,subject_id')
         .eq('id', initialQuestionId)
         .eq('is_published', true)
         .maybeSingle()
@@ -80,6 +84,9 @@ export default function ExamExperience({ client, initialPractice = false, initia
         onClearQuestion?.()
       } else {
         setTargetedQuestion(data as Question)
+        setPracticeSelectedOption(null)
+        setPracticeFeedback(null)
+        setSeenPracticeQuestionIds(new Set([data.id]))
       }
       setTargetedQuestionLoading(false)
     }
@@ -118,6 +125,70 @@ export default function ExamExperience({ client, initialPractice = false, initia
     setBookmarkBusy(false)
   }
 
+
+  async function startQuickPractice() {
+    setTargetedQuestionLoading(true)
+    setPracticeFeedback(null)
+    setPracticeSelectedOption(null)
+    const { data: ids, error } = await client.from('questions').select('id').eq('is_published', true).limit(500)
+    if (error || !ids?.length) {
+      onMessage('Practice questions are unavailable right now. Please try again.')
+      setTargetedQuestionLoading(false)
+      return
+    }
+    const chosen = ids[Math.floor(Math.random() * ids.length)]
+    const { data, error: questionError } = await client.from('questions')
+      .select('id,question_text,options,topic,difficulty,question_image_url,source_year,subject_id')
+      .eq('id', chosen.id).eq('is_published', true).maybeSingle()
+    if (questionError || !data) onMessage('Could not load a practice question. Please try again.')
+    else {
+      setTargetedQuestion(data as Question)
+      setSeenPracticeQuestionIds(new Set([data.id]))
+      setPracticeSelectedOption(null)
+      setPracticeFeedback(null)
+    }
+    setTargetedQuestionLoading(false)
+  }
+
+  async function submitPracticeAnswer() {
+    if (!targetedQuestion || practiceSelectedOption === null || practiceSubmitting || practiceFeedback) return
+    setPracticeSubmitting(true)
+    const { data, error } = await client.functions.invoke('submit-practice-answer', {
+      body: { question_id: targetedQuestion.id, selected_option: practiceSelectedOption, request_id: crypto.randomUUID() }
+    })
+    if (error || data?.error || !data?.result) {
+      onMessage(data?.error || error?.message || 'Your answer could not be checked. Please try again.')
+    } else {
+      setPracticeFeedback(data.result)
+    }
+    setPracticeSubmitting(false)
+  }
+
+  async function loadNextPracticeQuestion() {
+    if (!targetedQuestion || targetedQuestionLoading) return
+    setTargetedQuestionLoading(true)
+    const { data: ids, error } = await client.from('questions').select('id')
+      .eq('subject_id', targetedQuestion.subject_id).eq('is_published', true)
+      .limit(500)
+    const candidates = (ids || []).filter((row: {id:string}) => !seenPracticeQuestionIds.has(row.id))
+    if (error || !candidates.length) {
+      onMessage(error ? 'Could not load the next question.' : 'You have reached the end of this practice set. Start a fresh quick practice to continue.')
+      setTargetedQuestionLoading(false)
+      return
+    }
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)]
+    const { data, error: questionError } = await client.from('questions')
+      .select('id,question_text,options,topic,difficulty,question_image_url,source_year,subject_id')
+      .eq('id', chosen.id).eq('is_published', true).maybeSingle()
+    if (questionError || !data) onMessage('Could not load the next question. Please try again.')
+    else {
+      setTargetedQuestion(data as Question)
+      setSeenPracticeQuestionIds(previous => new Set(previous).add(data.id))
+      setPracticeSelectedOption(null)
+      setPracticeFeedback(null)
+    }
+    setTargetedQuestionLoading(false)
+  }
 
   async function restoreLatestAttempt() {
     try {
@@ -420,17 +491,21 @@ export default function ExamExperience({ client, initialPractice = false, initia
     </section>
   }
 
-  if (!activeExam && !result && initialQuestionId) {
+  if (!activeExam && !result && (targetedQuestionLoading || targetedQuestion)) {
     if (targetedQuestionLoading || checkingAttempt) return <section className="cbt-wrap"><div className="question-preview-loading">Loading the question you selected…</div></section>
     if (targetedQuestion) return <section className="cbt-wrap question-preview-wrap">
-      <div className="question-preview-top"><button className="cbt-back" onClick={() => { setTargetedQuestion(null); onClearQuestion?.() }}><ArrowLeft size={16}/> Back to practice</button><span className="section-kicker">PUBLISHED PRACTICE QUESTION</span></div>
+      <div className="question-preview-top"><button className="cbt-back" onClick={() => { setTargetedQuestion(null); setPracticeFeedback(null); onClearQuestion?.() }}><ArrowLeft size={16}/> Back to practice</button><span className="section-kicker">INTERACTIVE PRACTICE · NO TIMER</span></div>
       <article className="question-preview-card">
         <div className="question-preview-meta"><span>{targetedQuestion.topic || 'General practice'}</span><span>{targetedQuestion.difficulty || 'Standard'}</span></div>
         <h2>{targetedQuestion.question_text}</h2>
         {targetedQuestion.question_image_url && <img className="cbt-question-image" src={targetedQuestion.question_image_url} alt="Question illustration"/>}
-        <div className="question-preview-options">{(targetedQuestion.options || []).map((option, index) => <div className="question-preview-option" key={`${targetedQuestion.id}-${index}`}><b>{labels[index] || String(index + 1)}</b><span>{option}</span></div>)}</div>
-        <div className="question-preview-note">This is a question preview. Correct answers and explanations are not shown here.</div>
-        <div className="question-preview-actions"><button className="cbt-secondary" onClick={() => { setTargetedQuestion(null); onClearQuestion?.() }}>Back to practice library</button><button className="hero-cta" onClick={() => { setTargetedQuestion(null); onClearQuestion?.() }}>Explore practice exams <ArrowRight size={15}/></button></div>
+        <div className="question-preview-options">{(targetedQuestion.options || []).map((option, index) => {
+          const isCorrect = practiceFeedback?.correct_option === index
+          const isWrongChoice = practiceFeedback && practiceSelectedOption === index && !practiceFeedback.is_correct
+          return <button type="button" key={`${targetedQuestion.id}-${index}`} disabled={!!practiceFeedback || practiceSubmitting} onClick={() => setPracticeSelectedOption(index)} className={`question-preview-option ${practiceSelectedOption === index ? 'selected' : ''} ${practiceFeedback && isCorrect ? 'correct' : ''} ${isWrongChoice ? 'incorrect' : ''}`}><b>{labels[index] || String(index + 1)}</b><span>{option}</span>{practiceFeedback && isCorrect && <CheckCircle2 size={17}/ >}{isWrongChoice && <XCircle size={17}/>}</button>
+        })}</div>
+        {practiceFeedback ? <div className={practiceFeedback.is_correct ? 'practice-feedback correct' : 'practice-feedback incorrect'}><strong>{practiceFeedback.is_correct ? 'Correct! Well done.' : 'Not quite. Keep learning!'}</strong><p>{practiceFeedback.explanation || 'Review the correct option and keep practising.'}</p></div> : <div className="question-preview-note">Choose an answer, then submit to see instant feedback and the explanation.</div>}
+        <div className="question-preview-actions">{practiceFeedback ? <button className="hero-cta" onClick={() => void loadNextPracticeQuestion()} disabled={targetedQuestionLoading}> {targetedQuestionLoading ? 'Loading…' : 'Next question'} <ArrowRight size={15}/></button> : <button className="hero-cta" onClick={() => void submitPracticeAnswer()} disabled={practiceSelectedOption === null || practiceSubmitting}>{practiceSubmitting ? 'Checking answer…' : 'Check my answer'} <CheckCircle2 size={15}/></button>}</div>
       </article>
     </section>
   }
@@ -440,6 +515,7 @@ export default function ExamExperience({ client, initialPractice = false, initia
   const categoryCount = (type: string) => type === 'ALL' ? exams.length : exams.filter(exam => exam.exam_type === type).length
   return <section className="exam-library">
     <div className="exam-library-head"><div><span className="section-kicker">{initialPractice?'PRACTICE CENTRE':'EXAMINATION LIBRARY'}</span><h2>{initialPractice?'Choose a practice exam':'Explore examinations'}</h2><p>{initialPractice?'Build speed and confidence with timed CBT practice.':'Select an examination to view available practice papers.'}</p></div><div className="library-count"><FileText size={17}/><b>{exams.length}</b><span>published exams</span></div></div>
+    {initialPractice && <article className="quick-practice-card"><div><span className="section-kicker">START LEARNING NOW</span><h3>Quick question practice</h3><p>Answer one question at a time, get instant feedback and learn from clear explanations. No timer and no exam attempt.</p></div><button className="hero-cta" onClick={() => void startQuickPractice()} disabled={targetedQuestionLoading}>{targetedQuestionLoading ? 'Loading…' : 'Start quick practice'} <ArrowRight size={16}/></button></article>}
     <div className="exam-library-tools"><label className="exam-search"><Search size={16}/><input type="search" value={searchQuery} onChange={event=>setSearchQuery(event.target.value)} placeholder="Search exam papers by title or category" aria-label="Search exam papers"/>{searchQuery&&<button type="button" onClick={()=>setSearchQuery('')} aria-label="Clear search"><X size={15}/></button>}</label><span className="exam-results-count">{visible.length} {visible.length===1?'paper':'papers'} found</span></div>
     <div className="exam-filters">{['ALL','JAMB','WAEC','NECO','POST_UTME','GENERAL'].map(type=><button key={type} className={filter===type?'active':''} onClick={()=>setFilter(type)}>{type==='ALL'?'All exams':type.replace('_',' ')} <span>{categoryCount(type)}</span></button>)}</div>
     {checkingAttempt&&!activeExam&&<div className="library-empty">Checking for an unfinished examination…</div>}{loading?<div className="library-empty">Loading examination library…</div>:visible.length?<div className="library-grid">{visible.map(exam=><article className={`library-card ${examColors[exam.exam_type]||''}`} key={exam.id}><div className="library-card-top"><span className="library-brand">{exam.exam_type.replace('_',' ')}</span><span className="library-arrow"><ArrowRight size={17}/></span></div><h3>{exam.title}</h3><p>{exam.description||'Timed examination practice designed to help you prepare with confidence.'}</p><div className="library-meta"><span><FileText size={14}/>{exam.total_questions} questions</span><span><Clock3 size={14}/>{exam.duration_minutes} minutes</span></div><button className="library-start" disabled={checkingAttempt} onClick={()=>setInstructionsOpen(exam)}>{checkingAttempt?'Checking your exam…':'View exam'} <ArrowRight size={15}/></button></article>)}</div>:<div className="library-empty"><div className="empty-icon"><GraduationCap size={28}/></div><h3>{normalizedSearch || filter !== 'ALL' ? 'No matching exams found' : 'No published exams yet'}</h3><p>{normalizedSearch || filter !== 'ALL' ? 'Try a different search term or choose another examination category.' : 'New practice papers will appear here when they are published by the TutorGem team.'}</p>{(normalizedSearch || filter !== 'ALL')&&<button className="library-reset" onClick={()=>{setSearchQuery('');setFilter('ALL')}}>Clear search and filters</button>}</div>}
