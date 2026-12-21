@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, BookOpen, FileQuestion, GraduationCap, LoaderCircle, Search, X } from 'lucide-react'
 
-type Props = { client: any; onClose: () => void; onNavigate: (section: string) => void }
+type Props = { client: any; onClose: () => void; onNavigate: (section: string) => void; onOpenQuestion: (questionId: string) => void }
 type QuestionResult = { id: string; question_text: string; topic: string | null; exam_type: string; subjects: { name: string } | { name: string }[] | null }
 type SubjectResult = { id: string; name: string; description: string | null }
 type ExamResult = { id: string; title: string; exam_type: string; description: string | null }
 
-export default function GlobalSearch({ client, onClose, onNavigate }: Props) {
+export default function GlobalSearch({ client, onClose, onNavigate, onOpenQuestion }: Props) {
   const [term, setTerm] = useState('')
   const [questions, setQuestions] = useState<QuestionResult[]>([])
   const [subjects, setSubjects] = useState<SubjectResult[]>([])
@@ -98,7 +98,7 @@ export default function GlobalSearch({ client, onClose, onNavigate }: Props) {
           : <div className="global-search-results">
             {subjects.length > 0 && <section className="global-result-group"><div className="global-result-label"><BookOpen size={15}/> SUBJECTS <span>{subjects.length}</span></div>{subjects.map(subject => <button className="global-result" key={subject.id} onClick={() => navigate('Subjects')}><span className="global-result-icon"><BookOpen size={17}/></span><span className="global-result-copy"><b>{subject.name}</b><small>{subject.description || 'Explore subject resources and published questions'}</small></span><ArrowRight size={16}/></button>)}</section>}
             {exams.length > 0 && <section className="global-result-group"><div className="global-result-label"><GraduationCap size={15}/> EXAMINATIONS <span>{exams.length}</span></div>{exams.map(exam => <button className="global-result" key={exam.id} onClick={() => navigate('Exams')}><span className="global-result-icon"><GraduationCap size={17}/></span><span className="global-result-copy"><b>{exam.title}</b><small>{exam.exam_type} · {exam.description || 'Published examination'}</small></span><ArrowRight size={16}/></button>)}</section>}
-            {questions.length > 0 && <section className="global-result-group"><div className="global-result-label"><FileQuestion size={15}/> QUESTIONS <span>{questions.length}</span></div>{questions.map(question => { const subject = Array.isArray(question.subjects) ? question.subjects[0]?.name : question.subjects?.name; return <button className="global-result" key={question.id} onClick={() => navigate('Practice')}><span className="global-result-icon"><FileQuestion size={17}/></span><span className="global-result-copy"><b>{question.question_text}</b><small>{[question.exam_type, subject, question.topic].filter(Boolean).join(' · ')}</small></span><ArrowRight size={16}/></button> })}</section>}
+            {questions.length > 0 && <section className="global-result-group"><div className="global-result-label"><FileQuestion size={15}/> QUESTIONS <span>{questions.length}</span></div>{questions.map(question => { const subject = Array.isArray(question.subjects) ? question.subjects[0]?.name : question.subjects?.name; return <button className="global-result" key={question.id} onClick={() => { onClose(); onOpenQuestion(question.id) }}><span className="global-result-icon"><FileQuestion size={17}/></span><span className="global-result-copy"><b>{question.question_text}</b><small>{[question.exam_type, subject, question.topic].filter(Boolean).join(' · ')}</small></span><ArrowRight size={16}/></button> })}</section>}
           </div>}
       </div>
       <div className="global-search-footer"><span>Searches published TutorGem content only.</span><kbd>ESC</kbd><span>to close</span></div>
