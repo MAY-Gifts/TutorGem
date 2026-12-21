@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, BookOpen, CheckCircle2, ChevronRight, Clock3, FolderOpen, GraduationCap, Leaf, Menu, Search, ShieldCheck, Sparkles, Target, Trophy, X } from 'lucide-react'
+import { ArrowRight, BookOpen, CheckCircle2, ChevronRight, FolderOpen, GraduationCap, Leaf, Menu, Search, Sparkles, Target, Trophy, X } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Props = { client: SupabaseClient | null; onSignIn: () => void; onSignUp: () => void }
@@ -86,7 +86,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
               <div className="public-exam-mark">{exam.type === 'JAMB' ? 'J' : exam.type === 'WAEC' ? 'W' : 'N'}</div>
               <span className="public-exam-state">{count > 0 ? `${count} papers available` : 'Coming soon'}</span>
               <h3>{exam.type}</h3><b>{exam.full}</b><p>{exam.desc}</p>
-              <button onClick={onSignUp}>{count > 0 ? 'Explore practice' : 'Get notified'} <ArrowRight size={15}/></button>
+              <button onClick={onSignUp}>{count > 0 ? 'Explore practice' : 'Join TutorGem'} <ArrowRight size={15}/></button>
             </article>
           })}
         </div>
