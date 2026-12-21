@@ -41,6 +41,11 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const greeting = useMemo(() => new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening', [])
   useEffect(() => {
+    const syncAuthRoute = () => setAuthPage(window.location.pathname === '/login' ? 'login' : window.location.pathname === '/signup' ? 'signup' : null)
+    window.addEventListener('popstate', syncAuthRoute)
+    return () => window.removeEventListener('popstate', syncAuthRoute)
+  }, [])
+  useEffect(() => {
     if (!supabase) { setAuthReady(true); return }
     let mounted = true
     supabase.auth.getSession().then(async ({ data }) => {
