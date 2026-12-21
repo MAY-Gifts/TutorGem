@@ -73,7 +73,7 @@ export default function ExamExperience({ client, initialPractice = false, initia
     const { data, error } = await client.from('exams').select('id,title,exam_type,description,duration_minutes,total_questions,instructions').eq('is_published', true).order('created_at', { ascending: false })
     if (error) { onMessage(error.message); setExams([]); setLoading(false); return }
     const examIds = (data || []).map((exam: { id: string }) => exam.id)
-    const subjectByExam = new Map<string, string>()
+    const subjectByExam = new Map<string, Set<string>>()
     if (examIds.length) {
       const { data: links, error: linksError } = await client.from('exam_questions').select('exam_id,questions(subject_id,subjects(name))').in('exam_id', examIds)
       if (linksError) onMessage('Some subject folders could not be loaded. Please refresh.')
@@ -81,10 +81,14 @@ export default function ExamExperience({ client, initialPractice = false, initia
         const question = Array.isArray(link.questions) ? link.questions[0] : link.questions
         const subject = question?.subjects
         const subjectRow = Array.isArray(subject) ? subject[0] : subject
-        if (subjectRow?.name) subjectByExam.set(link.exam_id, subjectRow.name)
+        if (subjectRow?.name) {
+          const names = subjectByExam.get(link.exam_id) || new Set<string>()
+          names.add(subjectRow.name)
+          subjectByExam.set(link.exam_id, names)
+        }
       }
     }
-    setExams((data || []).map((exam: Exam) => ({ ...exam, subject_name: subjectByExam.get(exam.id) || 'General / Mixed' })) as Exam[])
+    setExams((data || []).map((exam: Exam) => ({ ...exam, subject_name: subjectByExam.get(exam.id)?.size === 1 ? [...(subjectByExam.get(exam.id) || [])][0] : 'General / Mixed' })) as Exam[])
     setLoading(false)
   }
   useEffect(() => { void loadExams() }, [])
