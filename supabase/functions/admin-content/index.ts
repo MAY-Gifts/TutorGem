@@ -181,7 +181,7 @@ Deno.serve(async (req: Request) => {
     await admin.from("questions").delete().eq("id", question.id);
     return reply({ error: "The question could not be securely keyed. No question was saved." }, 500);
   }
-  const itemCode = `TG-${exam_type}-${subject.slug}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+  const itemCode = `TG-${exam_type}-${subject.slug}-${crypto.randomUUID().toUpperCase()}`;
   const { error: provenanceError } = await admin.schema("private").from("question_provenance").insert({
     question_id: question.id, item_code: itemCode,
     exam_slug: exam?.slug || `${String(exam_type).toLowerCase()}-${subject.slug}-practice-bank`,
