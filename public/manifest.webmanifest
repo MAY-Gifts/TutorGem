@@ -7,8 +7,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#EAF5FF",
-  "theme_color": "#164B9B",
+  "background_color": "#F8F6ED",
+  "theme_color": "#465B3D",
   "icons": [
     {
       "src": "/icons/tutorgem-mark.svg",
