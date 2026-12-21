@@ -6,6 +6,7 @@ import AdminStudio from './components/AdminStudio'
 import ExamExperience from './components/ExamExperience'
 import SavedQuestions from './components/SavedQuestions'
 import MyProgress from './components/MyProgress'
+import GlobalSearch from './components/GlobalSearch'
 import Subjects from './components/Subjects'
 
 type Profile = { full_name?: string | null; role?: string }
@@ -26,6 +27,7 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false)
   const [isSignUp, setIsSignUp] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [active, setActive] = useState('Overview')
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
@@ -126,7 +128,7 @@ export default function App() {
     </aside>
     {mobileNav && <button className="scrim" onClick={() => setMobileNav(false)} aria-label="Close menu"/>}
     <main className="main-area">
-      <header className="topbar"><button className="menu-button" onClick={() => setMobileNav(true)}><Menu/></button><div className="breadcrumb">Learning space <ChevronRight size={14}/> <b>{active}</b></div><div className="top-actions"><button className="icon-button" aria-label="Search"><Search size={19}/></button><div className="avatar">{profile?.full_name?.[0]?.toUpperCase() || 'S'}</div><div className="profile-label"><b>{profile?.full_name || 'Student'}</b><small>{profile ? 'Your learning space' : 'Guest account'}</small></div>{profile ? <button className="sign-in-link" onClick={signOut}><LogOut size={16}/> Sign out</button> : <button className="sign-in-link" onClick={() => setAuthOpen(true)}>Sign in</button>}</div></header>
+      <header className="topbar"><button className="menu-button" onClick={() => setMobileNav(true)}><Menu/></button><div className="breadcrumb">Learning space <ChevronRight size={14}/> <b>{active}</b></div><div className="top-actions"><button className="icon-button" aria-label="Search" onClick={() => setSearchOpen(true)}><Search size={19}/></button><div className="avatar">{profile?.full_name?.[0]?.toUpperCase() || 'S'}</div><div className="profile-label"><b>{profile?.full_name || 'Student'}</b><small>{profile ? 'Your learning space' : 'Guest account'}</small></div>{profile ? <button className="sign-in-link" onClick={signOut}><LogOut size={16}/> Sign out</button> : <button className="sign-in-link" onClick={() => setAuthOpen(true)}>Sign in</button>}</div></header>
       <div className="content">
         {active === 'Overview' ? <>
           <section className="welcome-row"><div><div className="eyebrow"><span/> YOUR LEARNING JOURNEY</div><h1>{greeting}, {profile?.full_name?.split(' ')[0] || 'Champion'}! <span>👋</span></h1><p>Every question you practise brings you one step closer to your goals.</p></div><button className="date-pill"><CalendarDays size={16}/> {new Intl.DateTimeFormat('en-NG', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date())}</button></section>
@@ -139,6 +141,7 @@ export default function App() {
         <footer className="footer">© {new Date().getFullYear()} TutorGem <span>Made for the next generation of achievers.</span></footer>
       </div>
     </main>
+    {searchOpen && supabase && <GlobalSearch client={supabase} onClose={() => setSearchOpen(false)} onNavigate={setActive}/>}
     {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><form className="auth-modal" onSubmit={isSignUp ? signUp : signIn} onClick={e => e.stopPropagation()}><button type="button" className="modal-close" onClick={() => setAuthOpen(false)}><X/></button><div className="brand-mark modal-mark"><GraduationCap/></div><h2>Welcome to TutorGem</h2><p>Sign in and continue your learning journey.</p>{isSignUp && <label className="signup-name">Full name<input type="text" required value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your full name"/></label>}<label>Email address<input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" required minLength={6} value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password"/></label><button className="hero-cta full-button" disabled={loading}>{loading ? 'Please wait…' : isSignUp ? 'Create account' : 'Sign in'} <ArrowRight size={16}/></button><button type="button" className="text-action signup-link" onClick={() => setIsSignUp(value => !value)}>{isSignUp ? 'Already have an account? Sign in' : 'Create a student account'}</button>{notice && <div className="notice">{notice}</div>}</form></div>}
     {notice && !authOpen && <div className="toast" onClick={() => setNotice('')}>{notice}</div>}
     {!isSupabaseConfigured && <div className="config-hint">Preview mode · Connect Supabase to enable student accounts and live data</div>}
