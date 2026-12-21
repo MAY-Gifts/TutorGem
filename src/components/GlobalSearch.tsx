@@ -35,12 +35,13 @@ export default function GlobalSearch({ client, onClose, onNavigate }: Props) {
     const timeout = window.setTimeout(async () => {
       setLoading(true)
       setError('')
-      const pattern = `%${value}%`
+      const safeValue = value.replace(/[,%()\"]/g, ' ').replace(/\\s+/g, ' ').trim()
+      const pattern = `%${safeValue}%`
       const [questionResult, subjectResult, examResult] = await Promise.all([
         client.from('questions')
           .select('id,question_text,topic,exam_type,subjects(name)')
           .eq('is_published', true)
-          .ilike('question_text', pattern)
+          .or(`question_text.ilike.${pattern},topic.ilike.${pattern}`)
           .limit(6),
         client.from('subjects')
           .select('id,name,description')
