@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronRight, Clock3, GraduationCap, Lightbulb, Menu, ShieldCheck, Sparkles, Target, Trophy, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronRight, GraduationCap, Lightbulb, Menu, ShieldCheck, Sparkles, Target, Trophy, X } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Props = { client: SupabaseClient | null; onSignIn: () => void; onSignUp: () => void }
