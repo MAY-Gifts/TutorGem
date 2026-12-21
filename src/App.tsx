@@ -5,7 +5,8 @@ import { isSupabaseConfigured, supabase } from './lib/supabase'
 import AdminStudio from './components/AdminStudio'
 import ExamExperience from './components/ExamExperience'
 import SavedQuestions from './components/SavedQuestions'
-import MyProgress from './components/MyProgress'\nimport Subjects from './components/Subjects'
+import MyProgress from './components/MyProgress'
+import Subjects from './components/Subjects'
 
 type Profile = { full_name?: string | null; role?: string }
 const exams = [
