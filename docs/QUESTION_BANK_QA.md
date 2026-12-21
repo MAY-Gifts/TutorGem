@@ -289,3 +289,14 @@ Do not mark CBT reliability fully verified until these checks pass with a real t
 - The first direct policy expression introduced an RLS recursion because the exam SELECT policy also checks attempt ownership. It was immediately replaced with a narrowly scoped `private.can_start_exam(uuid, integer)` SECURITY DEFINER predicate. The helper returns only a boolean, checks the authenticated context, uses an empty search path, and is executable only by authenticated users; the `private` schema is not part of the exposed Data API schemas.
 - Transactional regression test temporarily unpublished a known exam and confirmed a student insert was rejected; after restoring publication inside the same transaction, the student could insert an attempt and the trigger generated its 50-question sequence. The transaction was rolled back, so the exam remained published and no test attempt persisted.
 - Additional late-submission regression: the test saved one correctly selected shuffled option, moved the attempt beyond its deadline, then submitted a deliberately different full client answer sheet. Finalization returned an expired result of 1/50 (2%), proving the late payload was ignored and the previously saved canonical answer was graded. The transaction was rolled back.
+
+
+## Live cross-board inventory and duplicate-stem audit — 21 December 2026
+
+- Published question records: JAMB 2,700; WAEC 2,580; NECO 2,560; total 7,840.
+- Distinct normalized subject stems: JAMB 2,539; WAEC 2,580; NECO 2,560.
+- JAMB currently contains 132 repeated-stem groups (161 extra records) across its subject banks. WAEC and NECO have no repeated normalized stems within the same board and subject in this scan.
+- Several basic stems also appear across different boards. General Practice now de-duplicates by subject and normalized stem at session assembly so the same stem cannot be selected twice in one session.
+- The database records and exam links have not been deleted or rewritten by this safeguard. The 161 extra JAMB records remain a content-review backlog: replace them with distinct, syllabus-aligned questions while preserving the 100+ unique-question minimum per subject and all exam-set relationships.
+- The practice UI now displays unique question availability using the `count_unique_practice_questions` SQL function. The server-side session creator independently de-duplicates before sampling.
+- This is a structural duplicate check only; it does not establish subject-expert validation.
