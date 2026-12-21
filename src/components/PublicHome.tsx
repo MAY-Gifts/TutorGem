@@ -13,13 +13,14 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false)
 
   useEffect(() => {
-    if (!client) return
+    const dbClient = client
+    if (!dbClient) return
     let cancelled = false
     async function loadPublicCatalogue() {
       const [{ data: subjectRows }, { count: questions }, ...examResults] = await Promise.all([
-        client.from('subjects').select('name').eq('is_active', true).order('name'),
-        client.from('questions').select('id', { count: 'exact', head: true }).eq('is_published', true).eq('exam_type', 'JAMB'),
-        ...['JAMB', 'WAEC', 'NECO'].map((type) => client.from('exams').select('id', { count: 'exact', head: true }).eq('is_published', true).eq('exam_type', type))
+        dbClient.from('subjects').select('name').eq('is_active', true).order('name'),
+        dbClient.from('questions').select('id', { count: 'exact', head: true }).eq('is_published', true).eq('exam_type', 'JAMB'),
+        ...['JAMB', 'WAEC', 'NECO'].map((type) => dbClient.from('exams').select('id', { count: 'exact', head: true }).eq('is_published', true).eq('exam_type', type))
       ])
       if (cancelled) return
       setSubjects((subjectRows || []).map((row: { name: string }) => row.name))
