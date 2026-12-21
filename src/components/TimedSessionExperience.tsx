@@ -101,10 +101,19 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
       ]);
       if (cancelled) return;
       if (subjectError) { onMessage('Could not load available subjects.'); setLoading(false); return; }
-      const { data: questionRowsData } = await client.from('questions').select('subject_id').eq('is_published', true).limit(5000);
-      const counts = new Map<string, number>();
-      (questionRowsData || []).forEach((row: { subject_id: string }) => counts.set(row.subject_id, (counts.get(row.subject_id) || 0) + 1));
-      const available = (subjectRows || []).map((row: { id: string; name: string }) => ({ ...row, questionCount: counts.get(row.id) || 0 })).filter((row: Subject) => row.questionCount > 0);
+      const countResults = await Promise.all((subjectRows || []).map(async (row: { id: string; name: string }) => {
+        const { count, error } = await client.from('questions').select('id', { count: 'exact', head: true })
+          .eq('subject_id', row.id).eq('is_published', true).eq('exam_type', 'JAMB');
+        return { id: row.id, count: count ?? 0, error };
+      }));
+      if (countResults.some((row) => row.error)) {
+        onMessage('Could not load exact JAMB question counts. Please refresh and try again.');
+        setLoading(false);
+        return;
+      }
+      const available = (subjectRows || []).map((row: { id: string; name: string }) => ({
+        ...row, questionCount: countResults.find((count) => count.id === row.id)?.count ?? 0,
+      })).filter((row: Subject) => row.questionCount > 0);
       setSubjects(available);
       const first = available.find((row: Subject) => row.name.toLowerCase() !== englishName.toLowerCase());
       if (first) setPracticeSubjectIds([first.id]);
