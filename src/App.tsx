@@ -12,6 +12,7 @@ import Subjects from './components/Subjects'
 import SettingsPage from './components/SettingsPage'
 import NotificationsPage from './components/NotificationsPage'
 import PublicHome from './components/PublicHome'
+import AuthPage from './components/AuthPage'
 
 type Profile = { full_name?: string | null; role?: string }
 const exams = [
@@ -30,8 +31,8 @@ export default function App() {
   const [examCounts, setExamCounts] = useState<Record<string, number>>({ JAMB: 0, WAEC: 0, NECO: 0 })
   const [subjectRows, setSubjectRows] = useState<{ name: string; score: number; attempted: number; color: string }[]>([])
   const [recentAttempt, setRecentAttempt] = useState<{ title: string; score: number; submittedAt: string } | null>(null)
-  const [authOpen, setAuthOpen] = useState(false)
-  const [isSignUp, setIsSignUp] = useState(false)
+  const [authPage, setAuthPage] = useState<'login' | 'signup' | null>(() => window.location.pathname === '/login' ? 'login' : window.location.pathname === '/signup' ? 'signup' : null)
+  function navigateAuth(mode: 'login' | 'signup' | null) { setAuthPage(mode); window.history.pushState({}, '', mode ? `/${mode}` : '/'); window.scrollTo(0, 0) }
   const [mobileNav, setMobileNav] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [requestedQuestionId, setRequestedQuestionId] = useState<string | null>(null)
@@ -39,6 +40,11 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
   const greeting = useMemo(() => new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening', [])
+  useEffect(() => {
+    const syncAuthRoute = () => setAuthPage(window.location.pathname === '/login' ? 'login' : window.location.pathname === '/signup' ? 'signup' : null)
+    window.addEventListener('popstate', syncAuthRoute)
+    return () => window.removeEventListener('popstate', syncAuthRoute)
+  }, [])
   useEffect(() => {
     if (!supabase) { setAuthReady(true); return }
     let mounted = true
@@ -149,7 +155,7 @@ export default function App() {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     setLoading(false)
     if (error) setNotice(error.message)
-    else { setAuthOpen(false); setNotice('Welcome back!') }
+    else { navigateAuth(null); setNotice('Welcome back!') }
   }
   async function signUp(e: FormEvent) {
     e.preventDefault()
@@ -162,16 +168,16 @@ export default function App() {
   async function signOut() { await supabase?.auth.signOut(); setProfile(null) }
   const nav = [{ label: 'Overview', icon: Home }, { label: 'Notifications', icon: Bell }, { label: 'Exams', icon: GraduationCap }, { label: 'Subjects', icon: BookOpen }, { label: 'Practice', icon: BookOpen }, { label: 'Saved Questions', icon: Bookmark }, { label: 'My Progress', icon: TrendingUp }, ...(profile && ['admin', 'super_admin'].includes(profile.role || '') ? [{ label: 'Admin Studio', icon: Settings }] : [])]
   return <div className="app-shell">
-    {!authReady ? <div className="app-loading"><div className="brand-mark"><GraduationCap size={24}/></div><strong>TutorGem</strong><span>Preparing your learning space…</span></div> : !profile ? <PublicHome client={supabase} onSignIn={() => { setIsSignUp(false); setAuthOpen(true) }} onSignUp={() => { setIsSignUp(true); setAuthOpen(true) }}/> : <>
+    {!authReady ? <div className="app-loading"><div className="brand-mark"><img src="/tutorgem-logo.svg" alt=""/></div><strong>TutorGem</strong><span>Preparing your learning space…</span></div> : !profile ? (authPage ? <AuthPage mode={authPage} email={email} password={password} fullName={fullName} loading={loading} notice={notice} onEmail={setEmail} onPassword={setPassword} onFullName={setFullName} onSubmit={authPage === 'signup' ? signUp : signIn} onSwitch={navigateAuth} onHome={() => navigateAuth(null)}/> : <PublicHome client={supabase} onSignIn={() => navigateAuth('login')} onSignUp={() => navigateAuth('signup')}/>) : <>
     <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
-      <div className="brand"><div className="brand-mark"><GraduationCap size={24}/></div><div><strong>TutorGem</strong><small>LEARN • PRACTISE • EXCEL</small></div><button className="close-nav" onClick={() => setMobileNav(false)}><X/></button></div>
+      <div className="brand"><div className="brand-mark"><img src="/tutorgem-logo.svg" alt=""/></div><div><strong>TutorGem</strong><small>LEARN • PRACTISE • EXCEL</small></div><button className="close-nav" onClick={() => setMobileNav(false)}><X/></button></div>
       <div className="nav-caption">LEARNING SPACE</div>
       <nav>{nav.map(item => <button key={item.label} className={active === item.label ? 'nav-item selected' : 'nav-item'} onClick={() => { setActive(item.label); setMobileNav(false) }}><item.icon size={18}/><span>{item.label}</span>{item.label === 'Practice' && <span className="nav-dot"/>}</button>)}</nav>
       <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><Target size={18}/></div><strong>Ready to level up?</strong><p>Small steps every day lead to big results.</p><button onClick={() => setActive('Practice')}>Start practising <ArrowRight size={14}/></button></div><button className={active === "Settings" ? "nav-item selected" : "nav-item"} onClick={() => { setActive("Settings"); setMobileNav(false) }}><Settings size={18}/> Settings</button><div className="sidebar-foot">A product of KOASTA Technologies</div></div>
     </aside>
     {mobileNav && <button className="scrim" onClick={() => setMobileNav(false)} aria-label="Close menu"/>}
     <main className="main-area">
-      <header className="topbar"><button className="menu-button" onClick={() => setMobileNav(true)}><Menu/></button><div className="breadcrumb">Learning space <ChevronRight size={14}/> <b>{active}</b></div><div className="top-actions"><button className="icon-button" aria-label="Notifications" title="Notifications" onClick={() => setActive('Notifications')}><Bell size={19}/></button><button className="icon-button" aria-label="Search" onClick={() => setSearchOpen(true)}><Search size={19}/></button><div className="avatar">{profile?.full_name?.[0]?.toUpperCase() || 'S'}</div><div className="profile-label"><b>{profile?.full_name || 'Student'}</b><small>{profile ? 'Your learning space' : 'Guest account'}</small></div>{profile ? <button className="sign-in-link" onClick={signOut}><LogOut size={16}/> Sign out</button> : <button className="sign-in-link" onClick={() => setAuthOpen(true)}>Sign in</button>}</div></header>
+      <header className="topbar"><button className="menu-button" onClick={() => setMobileNav(true)}><Menu/></button><div className="breadcrumb">Learning space <ChevronRight size={14}/> <b>{active}</b></div><div className="top-actions"><button className="icon-button" aria-label="Notifications" title="Notifications" onClick={() => setActive('Notifications')}><Bell size={19}/></button><button className="icon-button" aria-label="Search" onClick={() => setSearchOpen(true)}><Search size={19}/></button><div className="avatar">{profile?.full_name?.[0]?.toUpperCase() || 'S'}</div><div className="profile-label"><b>{profile?.full_name || 'Student'}</b><small>{profile ? 'Your learning space' : 'Guest account'}</small></div>{profile ? <button className="sign-in-link" onClick={signOut}><LogOut size={16}/> Sign out</button> : <button className="sign-in-link" onClick={() => navigateAuth('login')}>Sign in</button>}</div></header>
       <div className="content">
         {active === 'Overview' ? <>
           <section className="welcome-row"><div><div className="eyebrow"><span/> YOUR LEARNING JOURNEY</div><h1>{greeting}, {profile?.full_name?.split(' ')[0] || 'Champion'}! <span>👋</span></h1><p>Every question you practise brings you one step closer to your goals.</p></div><button className="date-pill"><CalendarDays size={16}/> {new Intl.DateTimeFormat('en-NG', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date())}</button></section>
@@ -186,8 +192,8 @@ export default function App() {
     </main>
     </>}
     {searchOpen && supabase && <GlobalSearch client={supabase} onClose={() => setSearchOpen(false)} onNavigate={setActive} onOpenQuestion={questionId => { setRequestedQuestionId(questionId); setActive('Practice') }}/>} 
-    {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><form className="auth-modal" onSubmit={isSignUp ? signUp : signIn} onClick={e => e.stopPropagation()}><button type="button" className="modal-close" onClick={() => setAuthOpen(false)}><X/></button><div className="brand-mark modal-mark"><GraduationCap/></div><h2>Welcome to TutorGem</h2><p>Sign in and continue your learning journey.</p>{isSignUp && <label className="signup-name">Full name<input type="text" required value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your full name"/></label>}<label>Email address<input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" required minLength={6} value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password"/></label><button className="hero-cta full-button" disabled={loading}>{loading ? 'Please wait…' : isSignUp ? 'Create account' : 'Sign in'} <ArrowRight size={16}/></button><button type="button" className="text-action signup-link" onClick={() => setIsSignUp(value => !value)}>{isSignUp ? 'Already have an account? Sign in' : 'Create a student account'}</button>{notice && <div className="notice">{notice}</div>}</form></div>}
-    {notice && !authOpen && <div className="toast" onClick={() => setNotice('')}>{notice}</div>}
+    
+    {notice && !authPage && profile && <div className="toast" onClick={() => setNotice('')}>{notice}</div>}
     {!isSupabaseConfigured && <div className="config-hint">Preview mode · Connect Supabase to enable student accounts and live data</div>}
   </div>
 }
