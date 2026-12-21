@@ -80,15 +80,19 @@ export default function ExamExperience({ client, initialPractice = false, initia
     if (!initialPractice) return
     let cancelled = false
     async function loadPracticeSubjects() {
-      const [{ data: subjects }, { data: questions, error }] = await Promise.all([
-        client.from('subjects').select('id,name').eq('is_active', true).order('name'),
-        client.from('questions').select('subject_id').eq('is_published', true).limit(5000)
-      ])
+      const { data: subjects, error: subjectError } = await client.from('subjects').select('id,name').eq('is_active', true).order('name')
       if (cancelled) return
-      if (error) { onMessage('Could not load practice subjects. Please refresh and try again.'); return }
-      const counts = new Map<string, number>()
-      ;(questions || []).forEach((row: {subject_id:string}) => counts.set(row.subject_id, (counts.get(row.subject_id) || 0) + 1))
-      const available = (subjects || []).map((subject: {id:string;name:string}) => ({...subject, questionCount: counts.get(subject.id) || 0})).filter((subject: PracticeSubject) => subject.questionCount > 0)
+      if (subjectError) { onMessage('Could not load practice subjects. Please refresh and try again.'); return }
+      const countResults = await Promise.all((subjects || []).map(async (subject: {id:string;name:string}) => {
+        const { count, error } = await client.from('questions').select('id', { count: 'exact', head: true })
+          .eq('subject_id', subject.id).eq('is_published', true)
+        return { id: subject.id, count: count ?? 0, error }
+      }))
+      if (cancelled) return
+      if (countResults.some(row => row.error)) { onMessage('Could not load exact published question counts. Please refresh and try again.'); return }
+      const available = (subjects || []).map((subject: {id:string;name:string}) => ({
+        ...subject, questionCount: countResults.find(count => count.id === subject.id)?.count ?? 0
+      })).filter((subject: PracticeSubject) => subject.questionCount > 0)
       setPracticeSubjects(available)
       if (available.length) setPracticeSubjectId(current => current || available[0].id)
     }
