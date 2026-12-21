@@ -425,3 +425,20 @@ input,textarea,select{accent-color:#758a5d}
 .admin-bulk-import>div b{color:#43573b;font-size:11px}
 .admin-bulk-import>div small{color:#7d8674;font-size:9px;line-height:1.5}
 .admin-bulk-import textarea{width:100%;min-height:130px;padding:11px;border:1px solid #e2e5d8;border-radius:9px;background:rgba(255,255,250,.9);color:#344332;font:11px/1.5 ui-monospace,monospace;resize:vertical}
+
+.admin-bank-health{padding:22px;border:1px solid #e5e8dc;border-radius:16px;background:rgba(255,255,250,.76);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.admin-bank-health-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:18px}
+.admin-bank-health-heading h3{margin:6px 0;color:#3f5238;font-size:18px}
+.admin-bank-health-heading p{max-width:640px;margin:0;color:#7b8573;font-size:11px;line-height:1.6}
+.admin-bank-health-total{display:grid;gap:3px;text-align:right;white-space:nowrap}
+.admin-bank-health-total b{color:#536947;font-size:24px}
+.admin-bank-health-total span{color:#818a79;font-size:9px}
+.admin-bank-health-table{display:grid;gap:0}
+.admin-bank-health-head,.admin-bank-health-row{display:grid;grid-template-columns:minmax(150px,1.6fr) repeat(3,minmax(80px,1fr));gap:10px;align-items:center;padding:11px 8px;border-bottom:1px solid #eaecdf}
+.admin-bank-health-head{color:#78836f;font-size:9px;text-transform:uppercase;letter-spacing:.08em}
+.admin-bank-health-row>b{color:#394733;font-size:11px}
+.admin-bank-health-row>span{display:grid;gap:3px;font-size:11px;font-weight:800}
+.coverage-complete{color:#4f7047}
+.coverage-gap{color:#a46b35}
+.admin-bank-health-row small{font-size:8px;font-weight:600}
+@media(max-width:620px){.admin-bank-health{padding:14px}.admin-bank-health-heading{display:block}.admin-bank-health-total{text-align:left;margin-top:12px}.admin-bank-health-head,.admin-bank-health-row{grid-template-columns:minmax(110px,1.4fr) repeat(3,minmax(56px,1fr));gap:5px;padding:9px 2px}.admin-bank-health-row>b{font-size:9px}.admin-bank-health-row>span{font-size:9px}}
