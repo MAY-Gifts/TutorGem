@@ -56,6 +56,8 @@ Deno.serve(async (req: Request) => {
       if (!ids.length) return reply({ error: "Add at least one question before publishing this exam." }, 400);
       const { data: keys, error: keysError } = await admin.schema("private").from("question_answer_keys").select("question_id").in("question_id", ids);
       if (keysError || (keys || []).length !== ids.length) return reply({ error: "Every exam question must have a private answer key before publication." }, 409);
+      const { data: provenance, error: provenanceError } = await admin.schema("private").from("question_provenance").select("question_id").in("question_id", ids);
+      if (provenanceError || (provenance || []).length !== ids.length) return reply({ error: "Every exam question must have a provenance record before publication." }, 409);
       const { data: linkedQuestions, error: questionCheckError } = await admin.from("questions")
         .select("id,exam_type,is_published").in("id", ids);
       if (questionCheckError || (linkedQuestions || []).length !== ids.length) return reply({ error: "Could not validate all linked questions." }, 500);
@@ -70,33 +72,142 @@ Deno.serve(async (req: Request) => {
     return reply({ success: true, is_published: body.is_published });
   }
 
+  const normalizeStem = (value: string) => value.trim().toLowerCase().replace(/\\s+/g, " ");
+  const validQuestion = (payload: any) =>
+    typeof payload.question_text === "string" && payload.question_text.trim().length > 0 && payload.question_text.trim().length <= 3000 &&
+    Array.isArray(payload.options) && payload.options.length === 4 &&
+    payload.options.every((value: unknown) => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 500) &&
+    Number.isInteger(payload.correct_option) && payload.correct_option >= 0 && payload.correct_option <= 3 &&
+    typeof payload.explanation === "string" && payload.explanation.trim().length >= 10 && payload.explanation.trim().length <= 3000 &&
+    ["easy", "medium", "hard"].includes(payload.difficulty || "medium");
+
+  if (body.action === "list_questions") {
+    const limit = Math.min(200, Math.max(1, Number(body.limit) || 100));
+    const { data: rows, error } = await admin.from("questions")
+      .select("id,subject_id,exam_type,topic,question_text,options,difficulty,is_published,created_at,subjects(name)")
+      .order("created_at", { ascending: false }).limit(limit);
+    if (error) return reply({ error: "Could not load the question bank." }, 500);
+    const ids = (rows || []).map((row: any) => row.id);
+    if (!ids.length) return reply({ success: true, questions: [] });
+    const [{ data: keys, error: keyError }, { data: sources, error: sourceError }] = await Promise.all([
+      admin.schema("private").from("question_answer_keys").select("question_id,correct_option,explanation").in("question_id", ids),
+      admin.schema("private").from("question_provenance").select("question_id,item_code,origin,verification_status,reference_name").in("question_id", ids)
+    ]);
+    if (keyError || sourceError) return reply({ error: "Could not load secure question metadata." }, 500);
+    const keyMap = new Map((keys || []).map((row: any) => [row.question_id, row]));
+    const sourceMap = new Map((sources || []).map((row: any) => [row.question_id, row]));
+    return reply({ success: true, questions: (rows || []).map((row: any) => ({
+      ...row, subject_name: Array.isArray(row.subjects) ? row.subjects[0]?.name : row.subjects?.name,
+      correct_option: keyMap.get(row.id)?.correct_option ?? 0,
+      explanation: keyMap.get(row.id)?.explanation ?? "",
+      provenance: sourceMap.get(row.id) ?? null
+    })) });
+  }
+
+  if (body.action === "update_question") {
+    const questionId = typeof body.question_id === "string" ? body.question_id : "";
+    if (!/^[0-9a-f-]{36}$/i.test(questionId) || !validQuestion(body)) return reply({ error: "Provide a valid question ID, four options, a correct answer and an explanation." }, 400);
+    const { data: existing, error: existingError } = await admin.from("questions")
+      .select("id,subject_id,exam_type").eq("id", questionId).maybeSingle();
+    if (existingError || !existing) return reply({ error: "Question not found." }, 404);
+    const { data: linked } = await admin.from("exam_questions").select("exam_id,exams(is_published)").eq("question_id", questionId);
+    if ((linked || []).some((row: any) => {
+      const exam = Array.isArray(row.exams) ? row.exams[0] : row.exams;
+      return exam?.is_published === true;
+    })) return reply({ error: "Unpublish every linked examination before editing this question." }, 409);
+    const { data: siblings, error: duplicateError } = await admin.from("questions")
+      .select("id,question_text").eq("subject_id", existing.subject_id).eq("exam_type", existing.exam_type).neq("id", questionId);
+    if (duplicateError) return reply({ error: "Could not check for duplicate question stems." }, 500);
+    const stem = normalizeStem(body.question_text);
+    if ((siblings || []).some((row: any) => normalizeStem(row.question_text) === stem)) return reply({ error: "This question stem already exists in the same subject and examination category." }, 409);
+    const { error: updateError } = await admin.from("questions").update({
+      topic: typeof body.topic === "string" ? body.topic.trim() || null : null,
+      question_text: body.question_text.trim(),
+      options: body.options.map((value: string) => value.trim()),
+      difficulty: body.difficulty || "medium"
+    }).eq("id", questionId);
+    if (updateError) return reply({ error: updateError.message }, 400);
+    const { error: keyUpdateError } = await admin.schema("private").from("question_answer_keys").update({
+      correct_option: body.correct_option, explanation: body.explanation.trim()
+    }).eq("question_id", questionId);
+    if (keyUpdateError) return reply({ error: "Question text was updated, but its answer key could not be updated. Contact support before publishing." }, 500);
+    await admin.schema("private").from("question_provenance").update({
+      verification_status: "editorial_review",
+      editorial_note: "Question edited by an administrator. Re-check the answer key and syllabus alignment before relying on it."
+    }).eq("question_id", questionId);
+    return reply({ success: true, question_id: questionId });
+  }
+
+  if (body.action === "archive_question") {
+    const questionId = typeof body.question_id === "string" ? body.question_id : "";
+    if (!/^[0-9a-f-]{36}$/i.test(questionId)) return reply({ error: "A valid question ID is required." }, 400);
+    const { data: linked } = await admin.from("exam_questions").select("exam_id,exams(is_published)").eq("question_id", questionId);
+    if ((linked || []).some((row: any) => {
+      const exam = Array.isArray(row.exams) ? row.exams[0] : row.exams;
+      return exam?.is_published === true;
+    })) return reply({ error: "Unpublish linked examinations before archiving this question." }, 409);
+    const { error } = await admin.from("questions").update({ is_published: false }).eq("id", questionId);
+    if (error) return reply({ error: error.message }, 400);
+    return reply({ success: true, archived: true });
+  }
+
   if (body.action !== "create_question") return reply({ error: "Unsupported action." }, 400);
-  const { subject_id, exam_type, topic, question_text, options, correct_option, explanation, difficulty, source_year, exam_id } = body;
-  if (!subject_id || !question_text?.trim() || !Array.isArray(options) || options.length !== 4 || options.some((x: unknown) => typeof x !== "string" || !x.trim()) || !Number.isInteger(correct_option) || correct_option < 0 || correct_option > 3 || !["JAMB", "WAEC", "NECO", "POST_UTME", "GENERAL"].includes(exam_type)) return reply({ error: "Complete all required fields and provide four answer options." }, 400);
+  const { subject_id, exam_type, topic, question_text, options, correct_option, explanation, difficulty, exam_id } = body;
+  if (!/^[0-9a-f-]{36}$/i.test(String(subject_id || "")) || !validQuestion(body) || !["JAMB", "WAEC", "NECO", "POST_UTME", "GENERAL"].includes(exam_type)) {
+    return reply({ error: "Complete the question, provide four answer options and an explanation of at least 10 characters." }, 400);
+  }
+  const { data: subject, error: subjectError } = await admin.from("subjects").select("id,slug,is_active").eq("id", subject_id).maybeSingle();
+  if (subjectError || !subject || !subject.is_active) return reply({ error: "Choose an active subject." }, 400);
+  const { data: siblings, error: duplicateError } = await admin.from("questions").select("question_text")
+    .eq("subject_id", subject_id).eq("exam_type", exam_type);
+  if (duplicateError) return reply({ error: "Could not check for duplicate question stems." }, 500);
+  const stem = normalizeStem(question_text);
+  if ((siblings || []).some((row: any) => normalizeStem(row.question_text) === stem)) return reply({ error: "This question stem already exists in the same subject and examination category." }, 409);
+  let exam: any = null;
   if (exam_id) {
-    const { data: exam } = await admin.from("exams").select("id,exam_type,is_published").eq("id", exam_id).maybeSingle();
-    if (!exam) return reply({ error: "Selected exam does not exist." }, 404);
-    if (exam.is_published) return reply({ error: "Unpublish the exam before adding questions." }, 409);
-    if (exam.exam_type !== exam_type) return reply({ error: "Question exam category must match the selected exam." }, 400);
+    const { data, error: examError } = await admin.from("exams").select("id,slug,exam_type,is_published").eq("id", exam_id).maybeSingle();
+    if (examError || !data) return reply({ error: "Selected exam does not exist." }, 404);
+    if (data.is_published) return reply({ error: "Unpublish the exam before adding questions." }, 409);
+    if (data.exam_type !== exam_type) return reply({ error: "Question exam category must match the selected exam." }, 400);
+    exam = data;
   }
   const { data: question, error: insertError } = await admin.from("questions").insert({
-    subject_id, exam_type, topic: topic || null, question_text: question_text.trim(), options,
-    difficulty: difficulty || "medium", source_year: source_year ? Number(source_year) : null,
-    is_published: true, created_by: user.id
+    subject_id, exam_type, topic: typeof topic === "string" ? topic.trim() || null : null,
+    question_text: question_text.trim(), options: options.map((value: string) => value.trim()),
+    difficulty: difficulty || "medium", source_year: null, is_published: true, created_by: user.id
   }).select("id").single();
   if (insertError || !question) return reply({ error: insertError?.message || "Question could not be created." }, 400);
-  const { error: keyError } = await admin.schema("private").from("question_answer_keys").insert({ question_id: question.id, correct_option, explanation: explanation || null });
-  if (keyError) { await admin.from("questions").delete().eq("id", question.id); return reply({ error: "The question could not be securely keyed. No question was saved." }, 500); }
+  const { error: keyError } = await admin.schema("private").from("question_answer_keys").insert({
+    question_id: question.id, correct_option, explanation: explanation.trim()
+  });
+  if (keyError) {
+    await admin.from("questions").delete().eq("id", question.id);
+    return reply({ error: "The question could not be securely keyed. No question was saved." }, 500);
+  }
+  const itemCode = `TG-${exam_type}-${subject.slug}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+  const { error: provenanceError } = await admin.schema("private").from("question_provenance").insert({
+    question_id: question.id, item_code: itemCode,
+    exam_slug: exam?.slug || `${String(exam_type).toLowerCase()}-${subject.slug}-practice-bank`,
+    origin: "original", verification_status: "editorial_review",
+    reference_name: "TutorGem original practice material", reference_url: null, reference_year: null,
+    editorial_note: "Original TutorGem practice question. Not represented as an official past examination item; editorial review is required."
+  });
+  if (provenanceError) {
+    await admin.schema("private").from("question_answer_keys").delete().eq("question_id", question.id);
+    await admin.from("questions").delete().eq("id", question.id);
+    return reply({ error: "The question provenance record could not be saved. No question was retained." }, 500);
+  }
   if (exam_id) {
     const { data: last } = await admin.from("exam_questions").select("position").eq("exam_id", exam_id).order("position", { ascending: false }).limit(1).maybeSingle();
     const { error: linkError } = await admin.from("exam_questions").insert({ exam_id, question_id: question.id, position: (last?.position || 0) + 1 });
     if (linkError) {
+      await admin.schema("private").from("question_provenance").delete().eq("question_id", question.id);
       await admin.schema("private").from("question_answer_keys").delete().eq("question_id", question.id);
       await admin.from("questions").delete().eq("id", question.id);
-      return reply({ error: "Could not link question to the selected exam." }, 400);
+      return reply({ error: "Could not link question to the selected exam. No question was retained." }, 400);
     }
     const { count } = await admin.from("exam_questions").select("*", { count: "exact", head: true }).eq("exam_id", exam_id);
     await admin.from("exams").update({ total_questions: count || 0 }).eq("id", exam_id);
   }
-  return reply({ success: true, question_id: question.id });
+  return reply({ success: true, question_id: question.id, item_code: itemCode });
 });
