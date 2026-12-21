@@ -5,7 +5,7 @@ import { buildAnswerSheet, countAnsweredAnswers, getRemainingSeconds, getSaveabl
 
 type Exam = { id: string; title: string; exam_type: string; description: string | null; duration_minutes: number; total_questions: number; instructions: string | null }
 type Question = { id: string; question_text: string; options: string[]; topic: string | null; difficulty: string; question_image_url?: string | null; source_year?: number | null }
-type Props = { client: SupabaseClient; initialPractice?: boolean; onMessage: (message: string) => void }
+type Props = { client: SupabaseClient; initialPractice?: boolean; initialQuestionId?: string | null; onClearQuestion?: () => void; onMessage: (message: string) => void }
 type Review = { question_id: string; selected_option: number | null; correct_option: number; is_correct: boolean; explanation: string | null }
 
 const examColors: Record<string,string> = { JAMB: 'jamb', WAEC: 'waec', NECO: 'neco', POST_UTME: 'postutme', GENERAL: 'general' }
@@ -22,7 +22,7 @@ const clearPendingResult = () => {
 }
 const formatTime = (seconds: number) => `${Math.floor(seconds / 3600).toString().padStart(2,'0')}:${Math.floor((seconds % 3600) / 60).toString().padStart(2,'0')}:${(seconds % 60).toString().padStart(2,'0')}`
 
-export default function ExamExperience({ client, initialPractice = false, onMessage }: Props) {
+export default function ExamExperience({ client, initialPractice = false, initialQuestionId = null, onClearQuestion, onMessage }: Props) {
   const [exams, setExams] = useState<Exam[]>([])
   const [filter, setFilter] = useState('ALL')
   const [searchQuery, setSearchQuery] = useState('')
@@ -44,6 +44,8 @@ export default function ExamExperience({ client, initialPractice = false, onMess
   const [review, setReview] = useState<Review[]>([])
   const [showReview, setShowReview] = useState(false)
   const [instructionsOpen, setInstructionsOpen] = useState<Exam | null>(null)
+  const [targetedQuestion, setTargetedQuestion] = useState<Question | null>(null)
+  const [targetedQuestionLoading, setTargetedQuestionLoading] = useState(false)
   const submitRef = useRef<() => void>(() => {})
   const submitLockRef = useRef(false)
   const deadlineRef = useRef<number | null>(null)
@@ -60,6 +62,30 @@ export default function ExamExperience({ client, initialPractice = false, onMess
     setLoading(false)
   }
   useEffect(() => { void loadExams() }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    async function loadTargetedQuestion() {
+      if (!initialQuestionId) { setTargetedQuestion(null); setTargetedQuestionLoading(false); return }
+      setTargetedQuestion(null)
+      setTargetedQuestionLoading(true)
+      const { data, error } = await client.from('questions')
+        .select('id,question_text,options,topic,difficulty,question_image_url,source_year')
+        .eq('id', initialQuestionId)
+        .eq('is_published', true)
+        .maybeSingle()
+      if (cancelled) return
+      if (error || !data) {
+        onMessage('That question is no longer available. Search again for another published question.')
+        onClearQuestion?.()
+      } else {
+        setTargetedQuestion(data as Question)
+      }
+      setTargetedQuestionLoading(false)
+    }
+    void loadTargetedQuestion()
+    return () => { cancelled = true }
+  }, [client, initialQuestionId, onClearQuestion, onMessage])
 
   useEffect(() => {
     let cancelled = false
@@ -391,6 +417,21 @@ export default function ExamExperience({ client, initialPractice = false, onMess
       <div className="cbt-progress"><span style={{width:`${((current+1)/questions.length)*100}%`}}/></div>
       <div className="cbt-layout"><div className="cbt-question-panel"><div className="cbt-question-meta"><span>QUESTION {current+1} OF {questions.length}</span><span className="difficulty">{q.difficulty || 'standard'}</span><button className={savedQuestionIds.has(q.id) ? 'cbt-bookmark saved' : 'cbt-bookmark'} onClick={() => void toggleCurrentBookmark()} disabled={bookmarkBusy} aria-pressed={savedQuestionIds.has(q.id)}>{savedQuestionIds.has(q.id) ? <BookmarkCheck size={15}/> : <Bookmark size={15}/>} {savedQuestionIds.has(q.id) ? 'Saved' : 'Save question'}</button></div><h2>{q.question_text}</h2>{q.question_image_url&&<img className="cbt-question-image" src={q.question_image_url} alt="Question illustration"/>}<div className="cbt-options">{(q.options || []).map((option,index)=><button key={index} className={answers[q.id]===index?'cbt-option chosen':'cbt-option'} onClick={()=>setAnswers(old=>({...old,[q.id]:index}))}><span className="option-letter">{labels[index]}</span><span>{option}</span>{answers[q.id]===index&&<CheckCircle2 size={17}/>}</button>)}</div><div className="cbt-controls"><button className="cbt-secondary" disabled={current===0} onClick={()=>setCurrent(v=>v-1)}><ArrowLeft size={15}/> Previous</button><button className="hero-cta" onClick={()=>current===questions.length-1?setConfirmSubmit(true):setCurrent(v=>v+1)}>{current===questions.length-1?'Review & submit':'Next question'} <ArrowRight size={15}/></button></div></div><aside className="cbt-side"><div className="cbt-side-card"><h3>Question navigator</h3><p>Choose a number to jump to a question.</p><div className="question-numbers">{questions.map((item,i)=><button key={item.id} className={`question-number ${current===i?'current':''} ${answers[item.id]!==undefined&&answers[item.id]!==null?'answered':''}`} onClick={()=>setCurrent(i)}>{i+1}</button>)}</div><div className="navigator-legend"><span><i className="legend-current"/>Current</span><span><i className="legend-answered"/>Answered</span><span><i className="legend-empty"/>Unanswered</span></div><div className="navigator-count">{answered} of {questions.length} answered</div><button className="cbt-submit" onClick={()=>setConfirmSubmit(true)}><Flag size={15}/> Submit examination</button></div><div className="cbt-integrity"><ShieldCheck size={16}/><span>Your answers are marked securely when you submit.</span></div></aside></div>
       {confirmSubmit&&<div className="cbt-confirm-backdrop"><div className="cbt-confirm"><button className="cbt-confirm-close" onClick={()=>setConfirmSubmit(false)}><X/></button><h3>{answered===questions.length?'Ready to submit?':'Finish your examination?'}</h3><p>You have answered <b>{answered} of {questions.length}</b> questions. Unanswered questions will be marked incorrect.</p><div className="cbt-confirm-actions"><button className="cbt-secondary" onClick={()=>setConfirmSubmit(false)}>Continue exam</button><button className="hero-cta" disabled={submitting} onClick={()=>void submitExam()}>{submitting?'Submitting…':'Submit now'} <ArrowRight size={15}/></button></div></div></div>}
+    </section>
+  }
+
+  if (!activeExam && !result && initialQuestionId) {
+    if (targetedQuestionLoading || checkingAttempt) return <section className="cbt-wrap"><div className="question-preview-loading">Loading the question you selected…</div></section>
+    if (targetedQuestion) return <section className="cbt-wrap question-preview-wrap">
+      <div className="question-preview-top"><button className="cbt-back" onClick={() => { setTargetedQuestion(null); onClearQuestion?.() }}><ArrowLeft size={16}/> Back to practice</button><span className="section-kicker">PUBLISHED PRACTICE QUESTION</span></div>
+      <article className="question-preview-card">
+        <div className="question-preview-meta"><span>{targetedQuestion.topic || 'General practice'}</span><span>{targetedQuestion.difficulty || 'Standard'}</span></div>
+        <h2>{targetedQuestion.question_text}</h2>
+        {targetedQuestion.question_image_url && <img className="cbt-question-image" src={targetedQuestion.question_image_url} alt="Question illustration"/>}
+        <div className="question-preview-options">{(targetedQuestion.options || []).map((option, index) => <div className="question-preview-option" key={`${targetedQuestion.id}-${index}`}><b>{labels[index] || String(index + 1)}</b><span>{option}</span></div>)}</div>
+        <div className="question-preview-note">This is a question preview. Correct answers and explanations are not shown here.</div>
+        <div className="question-preview-actions"><button className="cbt-secondary" onClick={() => { setTargetedQuestion(null); onClearQuestion?.() }}>Back to practice library</button><button className="hero-cta" onClick={() => { setTargetedQuestion(null); onClearQuestion?.() }}>Explore practice exams <ArrowRight size={15}/></button></div>
+      </article>
     </section>
   }
 
