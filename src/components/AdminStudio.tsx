@@ -4,15 +4,19 @@ import { BookOpen, Plus, RefreshCw, Send, ShieldCheck, Layers3, FileQuestion, Ey
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Subject = { id: string; name: string; is_active: boolean }
-type Exam = { id: string; title: string; exam_type: string; duration_minutes: number; total_questions: number; is_published: boolean }
+type Exam = { id: string; title: string; exam_type: string; duration_minutes: number; total_questions: number; is_published: boolean };
+type AdminQuestion = { id: string; subject_id: string; subject_name: string; exam_type: string; topic: string | null; question_text: string; options: string[]; correct_option: number; explanation: string; difficulty: string; is_published: boolean }
 type Props = { client: SupabaseClient; onMessage: (message: string) => void }
 
 const categories = ['JAMB', 'WAEC', 'NECO', 'POST_UTME', 'GENERAL']
-const emptyQuestion = { subject_id: '', exam_id: '', exam_type: 'JAMB', topic: '', question_text: '', options: ['', '', '', ''], correct_option: '0', explanation: '', difficulty: 'medium', source_year: '' }
+const emptyQuestion = { subject_id: '', exam_id: '', exam_type: 'JAMB', topic: '', question_text: '', options: ['', '', '', ''], correct_option: '0', explanation: '', difficulty: 'medium' }
 
 export default function AdminStudio({ client, onMessage }: Props) {
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [exams, setExams] = useState<Exam[]>([])
+  const [questionRows, setQuestionRows] = useState<AdminQuestion[]>([])
+  const [questionSearch, setQuestionSearch] = useState('')
+  const [editingQuestionId, setEditingQuestionId] = useState('')
   const [tab, setTab] = useState<'subjects' | 'exams' | 'questions'>('subjects')
   const [subjectName, setSubjectName] = useState('')
   const [subjectDescription, setSubjectDescription] = useState('')
@@ -23,13 +27,15 @@ export default function AdminStudio({ client, onMessage }: Props) {
 
   async function refresh() {
     setLoading(true)
-    const [{ data: subjectRows, error: subjectError }, { data: examRows, error: examError }] = await Promise.all([
+    const [{ data: subjectRows, error: subjectError }, { data: examRows, error: examError }, { data: questionData, error: questionError }] = await Promise.all([
       client.from('subjects').select('id,name,is_active').order('sort_order').order('name'),
-      client.from('exams').select('id,title,exam_type,duration_minutes,total_questions,is_published').order('created_at', { ascending: false })
+      client.from('exams').select('id,title,exam_type,duration_minutes,total_questions,is_published').order('created_at', { ascending: false }),
+      client.functions.invoke('admin-content', { body: { action: 'list_questions', limit: 100 } })
     ])
-    if (subjectError || examError) onMessage(subjectError?.message || examError?.message || 'Could not load content.')
+    if (subjectError || examError || questionError) onMessage(subjectError?.message || examError?.message || questionError?.message || 'Could not load content.')
     setSubjects(subjectRows || [])
     setExams(examRows || [])
+    setQuestionRows((questionData?.questions || []) as AdminQuestion[])
     setLoading(false)
   }
   useEffect(() => { void refresh() }, [])
@@ -66,13 +72,28 @@ export default function AdminStudio({ client, onMessage }: Props) {
     e.preventDefault()
     setBusy(true)
     try {
-      await invoke({ ...question, action: 'create_question', correct_option: Number(question.correct_option), source_year: question.source_year ? Number(question.source_year) : null })
+      await invoke({ ...question, action: editingQuestionId ? 'update_question' : 'create_question', question_id: editingQuestionId || undefined, correct_option: Number(question.correct_option) })
       setQuestion({ ...emptyQuestion, exam_type: question.exam_type, subject_id: question.subject_id })
-      onMessage('Question saved and securely linked to its answer key.')
+      setEditingQuestionId('')
+      onMessage(editingQuestionId ? 'Question updated. Its verification status has been returned to editorial review.' : 'Question saved with a private answer key and provenance record.')
       await refresh()
     } catch (error) { onMessage(error instanceof Error ? error.message : 'Could not save question.') }
     setBusy(false)
   }
+  function startEditing(item: AdminQuestion) {
+    setEditingQuestionId(item.id)
+    setQuestion({ subject_id: item.subject_id, exam_id: '', exam_type: item.exam_type, topic: item.topic || '', question_text: item.question_text, options: item.options, correct_option: String(item.correct_option), explanation: item.explanation || '', difficulty: item.difficulty })
+    setTab('questions')
+  }
+  async function archiveQuestion(item: AdminQuestion) {
+    if (!window.confirm('Archive this question? It will no longer appear in student practice. Existing published exam links must be removed first.')) return
+    setBusy(true)
+    try { await invoke({ action: 'archive_question', question_id: item.id }); onMessage('Question archived. Its record and provenance have been retained.'); await refresh() }
+    catch (error) { onMessage(error instanceof Error ? error.message : 'Could not archive question.') }
+    setBusy(false)
+  }
+  const filteredQuestions = questionRows.filter(item => [item.question_text, item.subject_name, item.exam_type, item.topic || ''].join(' ').toLowerCase().includes(questionSearch.toLowerCase()))
+
   async function togglePublish(item: Exam) {
     setBusy(true)
     try {
