@@ -20,6 +20,7 @@ type AttemptRow = {
   attempt_answers: AnswerRow[]
 }
 type SubjectStat = { name: string; attempted: number; correct: number; accuracy: number }
+type PracticeResponse = { id: string; selected_option: number; is_correct: boolean; created_at: string; questions: { topic: string | null; subjects: { name: string } | null } | null }
 
 const dateLabel = (value: string) => new Intl.DateTimeFormat('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value))
 const dateKey = (value: string) => {
@@ -29,6 +30,7 @@ const dateKey = (value: string) => {
 
 export default function MyProgress({ client }: { client: any }) {
   const [attempts, setAttempts] = useState<AttemptRow[]>([])
+  const [practiceResponses, setPracticeResponses] = useState<PracticeResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -49,11 +51,16 @@ export default function MyProgress({ client }: { client: any }) {
       .in('status', ['submitted', 'expired'])
       .order('submitted_at', { ascending: false })
       .limit(100)
-    if (queryError) {
+    const { data: practiceData, error: practiceError } = await client.from('practice_responses')
+      .select('id,selected_option,is_correct,created_at,questions(topic,subjects(name))')
+      .eq('user_id', userData.user.id).order('created_at', { ascending: false }).limit(100)
+    if (queryError || practiceError) {
       setError('Your progress could not be loaded right now. Please refresh and try again.')
       setAttempts([])
+      setPracticeResponses([])
     } else {
       setAttempts((data || []) as AttemptRow[])
+      setPracticeResponses((practiceData || []) as PracticeResponse[])
     }
     setLoading(false)
   }, [client])
@@ -62,9 +69,10 @@ export default function MyProgress({ client }: { client: any }) {
 
   const stats = useMemo(() => {
     const answered = attempts.flatMap(attempt => attempt.attempt_answers || []).filter(answer => answer.selected_option !== null)
-    const correct = answered.filter(answer => answer.is_correct === true).length
+    const correct = answered.filter(answer => answer.is_correct === true).length + practiceResponses.filter(response => response.is_correct).length
+    const totalAnswered = answered.length + practiceResponses.length
     const average = attempts.length ? Math.round(attempts.reduce((sum, attempt) => sum + Number(attempt.score || 0), 0) / attempts.length) : 0
-    const studyDays = new Set(attempts.map(attempt => dateKey(attempt.submitted_at || attempt.started_at)))
+    const studyDays = new Set([...attempts.map(attempt => dateKey(attempt.submitted_at || attempt.started_at)), ...practiceResponses.map(response => dateKey(response.created_at))])
     let streak = 0
     const cursor = new Date()
     cursor.setHours(0, 0, 0, 0)
@@ -73,8 +81,8 @@ export default function MyProgress({ client }: { client: any }) {
       streak += 1
       cursor.setDate(cursor.getDate() - 1)
     }
-    return { answered: answered.length, correct, accuracy: answered.length ? Math.round(correct / answered.length * 100) : 0, average, streak }
-  }, [attempts])
+    return { answered: totalAnswered, correct, accuracy: totalAnswered ? Math.round(correct / totalAnswered * 100) : 0, average, streak }
+  }, [attempts, practiceResponses])
 
   const subjects = useMemo(() => {
     const grouped = new Map<string, { attempted: number; correct: number }>()
@@ -89,7 +97,14 @@ export default function MyProgress({ client }: { client: any }) {
     return [...grouped.entries()].map(([name, value]) => ({
       name, ...value, accuracy: Math.round(value.correct / value.attempted * 100)
     })).sort((a, b) => b.attempted - a.attempted)
-  }, [attempts])
+    practiceResponses.forEach(response => {
+      const name = response.questions?.subjects?.name || 'Other'
+      const current = grouped.get(name) || { attempted: 0, correct: 0 }
+      current.attempted += 1
+      if (response.is_correct) current.correct += 1
+      grouped.set(name, current)
+    })
+  }, [attempts, practiceResponses])
 
   const recent = attempts.slice(0, 8)
   const scoreBars = attempts.slice(0, 7).reverse()
@@ -123,6 +138,11 @@ export default function MyProgress({ client }: { client: any }) {
             {subjects.length ? <div className="subject-progress-list">{subjects.slice(0, 8).map((subject: SubjectStat) => <div className="subject-progress-item" key={subject.name}><div><b>{subject.name}</b><strong>{subject.accuracy}%</strong></div><div className="subject-progress-track"><span style={{width: subject.accuracy + '%'}}/></div><small>{subject.correct} correct of {subject.attempted} answered</small></div>)}</div> : <div className="progress-empty"><Target size={24}/><b>No subject data yet</b><span>Subject performance appears after you complete questions in an exam.</span></div>}
           </article>
         </div>
+
+        <article className="progress-panel recent-panel">
+          <div className="progress-panel-head"><div><span className="section-kicker">UNTIMED PRACTICE</span><h3>Recent practice answers</h3></div><span className="progress-total">{practiceResponses.length} saved</span></div>
+          {practiceResponses.length ? <div className="attempt-history">{practiceResponses.slice(0, 10).map(response => <div className="attempt-history-row" key={response.id}><div className="attempt-history-icon">{response.is_correct ? <CheckCircle2 size={17}/> : <BookOpen size={17}/>}</div><div className="attempt-history-title"><b>{response.questions?.topic || response.questions?.subjects?.name || 'Practice question'}</b><span>{dateLabel(response.created_at)} · {response.is_correct ? 'Correct' : 'Incorrect'}</span></div><div className="attempt-history-score">{response.is_correct ? 'Correct' : 'Review'}</div></div>)}</div> : <div className="progress-empty"><BookOpen size={24}/><b>No individual practice answers yet</b><span>Your untimed practice activity will be saved here.</span></div>}
+        </article>
 
         <article className="progress-panel recent-panel">
           <div className="progress-panel-head"><div><span className="section-kicker">YOUR HISTORY</span><h3>Recent examinations</h3></div><span className="progress-total">{attempts.length} completed</span></div>
