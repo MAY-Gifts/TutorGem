@@ -147,3 +147,44 @@
 
 /* Subject-based practice session setup and results */
 .practice-setup-card{display:grid;gap:20px}.practice-setup-intro h3{margin:7px 0;color:#244b7a;font-size:19px}.practice-setup-intro p{margin:0;max-width:760px;color:#70839a;font-size:11px;line-height:1.75}.practice-setup-controls{display:grid;grid-template-columns:1.5fr 1fr 1fr auto;gap:12px;align-items:end}.practice-setup-controls label{display:grid;gap:7px;min-width:0}.practice-setup-controls label>span{font-size:10px;font-weight:700;color:#526984}.practice-setup-controls select{width:100%;min-width:0;border:1px solid #dce7f5;border-radius:8px;background:#fff;color:#314760;padding:11px 10px;font-size:11px;outline:none}.practice-setup-controls select:focus{border-color:#4c8bd0;box-shadow:0 0 0 3px #4c8bd01a}.practice-setup-controls .hero-cta{white-space:nowrap;min-height:39px;justify-content:center}.practice-session-progress{font-size:10px;font-weight:700;color:#3978bb;background:#eef6ff;border-radius:20px;padding:6px 10px;margin-left:8px}.practice-session-summary{text-align:center;padding:36px 30px}.practice-session-summary h2{margin:12px auto;max-width:580px}.practice-summary-score{display:grid;gap:3px;margin:20px auto 12px}.practice-summary-score strong{font-size:46px;letter-spacing:-2px;color:#164b9b}.practice-summary-score span{font-size:11px;color:#71839a}.practice-session-summary>p{font-size:12px;color:#64758b}.practice-summary-bar{height:10px;max-width:420px;margin:22px auto 10px;border-radius:20px;background:#e9f0f8;overflow:hidden}.practice-summary-bar span{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#2f70c9,#55b6a2)}.practice-session-summary .practice-summary-percent{font-size:14px;font-weight:800;color:#245d9c}.practice-session-summary .question-preview-actions{justify-content:center;margin-top:26px}@media(max-width:1000px){.practice-setup-controls{grid-template-columns:1fr 1fr}.practice-setup-controls .hero-cta{grid-column:1/-1}}@media(max-width:560px){.practice-setup-controls{grid-template-columns:1fr}.practice-setup-controls .hero-cta{grid-column:auto;width:100%}.practice-session-summary{padding:28px 18px}.practice-session-summary .question-preview-actions{flex-direction:column}.practice-session-summary .question-preview-actions button{width:100%;justify-content:center}}
+
+/* Timed Practice and Full JAMB Exam modes */
+.timed-mode-centre{max-width:1180px}
+.timed-mode-tabs{display:flex;gap:8px;margin:0 0 18px;padding:5px;border:1px solid #e3ebf5;border-radius:11px;background:#f5f8fc;width:max-content;max-width:100%}
+.timed-mode-tabs button{border:0;border-radius:8px;background:transparent;color:#6d8098;padding:10px 17px;font-size:10px;font-weight:800;cursor:pointer}
+.timed-mode-tabs button.active{background:#164b9b;color:#fff;box-shadow:0 3px 9px #164b9b20}
+.timed-setup-card{padding:clamp(17px,3vw,25px);background:#fff;border:1px solid #e3ebf5;border-radius:15px}
+.timed-preset-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:3px 0 22px}
+.timed-preset{display:grid;gap:5px;text-align:left;padding:17px;border:1px solid #e1eaf5;border-radius:11px;background:#fff;color:#71839a;cursor:pointer;transition:.16s}
+.timed-preset strong{font-size:27px;letter-spacing:-1px;color:#294c76}
+.timed-preset>span{font-size:9px}
+.timed-preset b{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:10px;color:#3978bb}
+.timed-preset.selected{border-color:#4e8dcc;background:#f1f7ff;box-shadow:0 0 0 2px #4e8dcc12}
+.timed-subject-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:18px 0 11px;color:#385471;font-size:11px}
+.timed-subject-heading span{color:#8292a6;font-size:9px}
+.timed-subject-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:380px;overflow:auto;padding:1px}
+.timed-subject{display:flex;align-items:center;gap:9px;min-width:0;padding:11px;border:1px solid #e6edf5;border-radius:9px;background:#fff;cursor:pointer;color:#6f8198}
+.timed-subject input{width:15px;height:15px;accent-color:#286db4;flex:0 0 auto}
+.timed-subject>span{display:grid;gap:4px;min-width:0;flex:1}
+.timed-subject b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;color:#405a78}
+.timed-subject small{font-size:8px;color:#92a0b1}
+.timed-subject>svg{opacity:0;color:#3a9b70;flex:0 0 auto}
+.timed-subject.selected{border-color:#9fc3e7;background:#f4f9ff}
+.timed-subject.selected>svg{opacity:1}
+.timed-validation{margin:12px 0 0;color:#a36a32;font-size:9px;line-height:1.6}
+.timed-start{margin-top:19px;min-height:43px}
+.jamb-structure{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:18px 0}
+.jamb-structure>div{display:grid;gap:5px;padding:14px;border:1px solid #e4edf7;border-radius:10px;background:#f8fbff}
+.jamb-structure strong{font-size:21px;color:#174d92}
+.jamb-structure span{font-size:8px;color:#778ba4}
+.english-compulsory{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 15px;border:1px solid #cfe3f6;border-radius:10px;background:#f2f8ff;color:#3574b3}
+.english-compulsory>span{display:grid;gap:4px}
+.english-compulsory b{font-size:8px;letter-spacing:.7px;text-transform:uppercase;color:#7390b0}
+.english-compulsory strong{font-size:12px;color:#31577f}
+.english-compulsory small{font-size:9px;color:#7d91a8}
+.timed-mode-centre .cbt-question-panel .cbt-option.correct{border-color:#40a879;background:#effaf4;color:#256c4c}
+.timed-mode-centre .cbt-question-panel .cbt-option.incorrect{border-color:#d97777;background:#fff4f3;color:#a34545}
+.timed-mode-centre .result-metrics{margin:18px auto;max-width:580px}
+.timed-mode-centre .result-metrics>div{display:grid;gap:5px;padding:13px;border:1px solid #e7edf5;border-radius:9px}
+@media(max-width:850px){.timed-subject-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.timed-preset-grid{grid-template-columns:1fr}.timed-subject-grid{grid-template-columns:1fr}.timed-subject-heading{align-items:flex-start;flex-direction:column}.jamb-structure{grid-template-columns:repeat(2,minmax(0,1fr))}.timed-mode-tabs{width:100%}.timed-mode-tabs button{flex:1;padding:10px 8px}}
