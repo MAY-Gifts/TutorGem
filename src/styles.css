@@ -442,3 +442,23 @@ input,textarea,select{accent-color:#758a5d}
 .coverage-gap{color:#a46b35}
 .admin-bank-health-row small{font-size:8px;font-weight:600}
 @media(max-width:620px){.admin-bank-health{padding:14px}.admin-bank-health-heading{display:block}.admin-bank-health-total{text-align:left;margin-top:12px}.admin-bank-health-head,.admin-bank-health-row{grid-template-columns:minmax(110px,1.4fr) repeat(3,minmax(56px,1fr));gap:5px;padding:9px 2px}.admin-bank-health-row>b{font-size:9px}.admin-bank-health-row>span{font-size:9px}}
+
+.admin-panel-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:14px}
+.admin-panel-heading h3{margin:6px 0;color:#40533a;font-size:18px}
+.admin-panel-heading p{margin:0;color:#7d8674;font-size:10px;line-height:1.55}
+.admin-panel-heading>b{color:#536947;font-size:12px;white-space:nowrap}
+.admin-user-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(130px,170px);gap:14px;align-items:center;padding:13px 4px;border-bottom:1px solid #e9ebdf}
+.admin-user-copy{display:grid;gap:4px;min-width:0}
+.admin-user-copy b{color:#394733;font-size:11px}
+.admin-user-copy small{color:#7d8674;font-size:9px;overflow-wrap:anywhere}
+.admin-user-row select{padding:8px 10px;border:1px solid #dfe3d5;border-radius:9px;background:#fffef8;color:#46553d;font:inherit;font-size:10px}
+.admin-user-row select:disabled{opacity:.55}
+.admin-activity-row{display:grid;grid-template-columns:92px minmax(0,1fr) 82px minmax(130px,auto);gap:12px;align-items:center;padding:14px 4px;border-bottom:1px solid #e9ebdf}
+.admin-activity-kind{color:#718065;font-size:8px;font-weight:900;letter-spacing:.08em}
+.admin-activity-main{display:grid;gap:4px;min-width:0}
+.admin-activity-main b{color:#394733;font-size:11px}
+.admin-activity-main small,.admin-activity-score small{color:#7d8674;font-size:9px;overflow-wrap:anywhere}
+.admin-activity-score{display:grid;gap:3px;text-align:right}
+.admin-activity-score b{color:#536947;font-size:12px}
+.admin-activity-row time{color:#7d8674;font-size:9px;text-align:right}
+@media(max-width:720px){.admin-user-row{grid-template-columns:minmax(0,1fr) auto}.admin-user-row select{grid-column:1/-1;width:100%}.admin-activity-row{grid-template-columns:1fr auto;gap:7px}.admin-activity-kind{grid-column:1/-1}.admin-activity-main{grid-column:1/-1}.admin-activity-score{text-align:left}.admin-activity-row time{text-align:right}}
