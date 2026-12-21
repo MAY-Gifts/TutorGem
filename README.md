@@ -73,3 +73,15 @@ A bright, student-focused interface using light blue, white and cobalt blue, wit
 To make quality examination preparation more accessible, engaging and effective for Nigerian students.
 
 *A product of KOASTA Technologies.*
+
+## Cloudflare Pages deployment
+
+The production frontend is deployed to Cloudflare Pages using the GitHub Actions workflow in `.github/workflows/deploy-cloudflare-pages.yml`.
+
+- Cloudflare Pages project: `tutorgem`
+- Build command: `npm run build`
+- Build output directory: `dist`
+- Production branch: `main`
+- Required GitHub Actions secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY`.
+
+A successful GitHub Actions deployment run is required before treating the public site as live. See [the deployment guide](docs/CLOUDFLARE_PAGES_DEPLOYMENT.md) for setup and verification steps.
