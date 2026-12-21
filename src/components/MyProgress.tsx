@@ -94,9 +94,6 @@ export default function MyProgress({ client }: { client: any }) {
       if (answer.is_correct) current.correct += 1
       grouped.set(name, current)
     }))
-    return [...grouped.entries()].map(([name, value]) => ({
-      name, ...value, accuracy: Math.round(value.correct / value.attempted * 100)
-    })).sort((a, b) => b.attempted - a.attempted)
     practiceResponses.forEach(response => {
       const name = response.questions?.subjects?.name || 'Other'
       const current = grouped.get(name) || { attempted: 0, correct: 0 }
@@ -104,6 +101,9 @@ export default function MyProgress({ client }: { client: any }) {
       if (response.is_correct) current.correct += 1
       grouped.set(name, current)
     })
+    return [...grouped.entries()].map(([name, value]) => ({
+      name, ...value, accuracy: Math.round(value.correct / value.attempted * 100)
+    })).sort((a, b) => b.attempted - a.attempted)
   }, [attempts, practiceResponses])
 
   const recent = attempts.slice(0, 8)
