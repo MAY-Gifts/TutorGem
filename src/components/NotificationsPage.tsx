@@ -76,7 +76,7 @@ export default function NotificationsPage({ client, onMessage, onNavigate }: { c
     event.preventDefault()
     const { data: auth, error: authError } = await client.auth.getUser()
     if (authError || !auth.user) { onMessage('Your session has expired. Please sign in again.'); return }
-    if (prefs.enabled && prefs.reminder_days.length === 0) { onMessage('Choose at least one day for your study reminders.'); return }
+    if (prefs.reminder_days.length === 0) { onMessage('Choose at least one day for your study schedule.'); return }
     setSaving(true)
     const { error: saveError } = await client.from('study_reminder_preferences').upsert({
       user_id: auth.user.id,
@@ -130,9 +130,9 @@ export default function NotificationsPage({ client, onMessage, onNavigate }: { c
         <label className="reminder-toggle"><span><b>Study reminders</b><small>Enable your weekly study schedule</small></span><input type="checkbox" checked={prefs.enabled} onChange={event => setPrefs(value => ({ ...value, enabled: event.target.checked }))}/></label>
         <div className="reminder-field"><span>Reminder days</span><div className="weekday-picker">{weekdays.map(day => <button type="button" key={day.value} className={prefs.reminder_days.includes(day.value) ? 'weekday selected' : 'weekday'} onClick={() => setPrefs(value => ({ ...value, reminder_days: value.reminder_days.includes(day.value) ? value.reminder_days.filter(dayValue => dayValue !== day.value) : [...value.reminder_days, day.value].sort((a,b) => a-b) }))}>{day.label}</button>)}</div></div>
         <label className="reminder-field">Preferred time<input type="time" value={prefs.reminder_time} onChange={event => setPrefs(value => ({ ...value, reminder_time: event.target.value }))}/></label>
-        <label className="reminder-field">Daily question goal<input type="number" min="1" max="200" value={prefs.daily_goal} onChange={event => setPrefs(value => ({ ...value, daily_goal: Number(event.target.value) }))}/></label>
+        <label className="reminder-field">Daily question goal<input type="number" min="1" max="200" required value={prefs.daily_goal} onChange={event => setPrefs(value => ({ ...value, daily_goal: Number(event.target.value) }))}/></label>
         <label className="reminder-toggle goal-toggle"><span><b>Daily goal nudges</b><small>Include your daily target in reminder planning</small></span><input type="checkbox" checked={prefs.daily_goal_reminders} onChange={event => setPrefs(value => ({ ...value, daily_goal_reminders: event.target.checked }))}/></label>
-        <div className="reminder-disclosure"><Bell size={15}/><span>These preferences are saved to your account. In this release, reminders are managed inside TutorGem when you open it; alerts while the browser is closed will require the upcoming push-notification setup.</span></div>
+        <div className="reminder-disclosure"><Bell size={15}/><span>Your preferred schedule and daily goal are saved to your account. Timed reminder delivery is the next implementation phase; browser-closed alerts will additionally require push-notification setup.</span></div>
         <button className="notifications-save" disabled={saving}>{saving ? <LoaderCircle className="notifications-spin" size={15}/> : <Save size={15}/>} Save reminder settings</button>
       </form>
     </div>
