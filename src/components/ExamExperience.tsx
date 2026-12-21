@@ -491,7 +491,7 @@ export default function ExamExperience({ client, initialPractice = false, initia
     </section>
   }
 
-  if (!activeExam && !result && initialQuestionId) {
+  if (!activeExam && !result && (targetedQuestionLoading || targetedQuestion)) {
     if (targetedQuestionLoading || checkingAttempt) return <section className="cbt-wrap"><div className="question-preview-loading">Loading the question you selected…</div></section>
     if (targetedQuestion) return <section className="cbt-wrap question-preview-wrap">
       <div className="question-preview-top"><button className="cbt-back" onClick={() => { setTargetedQuestion(null); setPracticeFeedback(null); onClearQuestion?.() }}><ArrowLeft size={16}/> Back to practice</button><span className="section-kicker">INTERACTIVE PRACTICE · NO TIMER</span></div>
