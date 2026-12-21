@@ -148,6 +148,7 @@ Deno.serve(async (req: Request) => {
     typeof payload.question_text === "string" && payload.question_text.trim().length > 0 && payload.question_text.trim().length <= 3000 &&
     Array.isArray(payload.options) && payload.options.length === 4 &&
     payload.options.every((value: unknown) => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 500) &&
+    new Set(payload.options.map((value: string) => value.trim().toLowerCase())).size === 4 &&
     Number.isInteger(payload.correct_option) && payload.correct_option >= 0 && payload.correct_option <= 3 &&
     typeof payload.explanation === "string" && payload.explanation.trim().length >= 10 && payload.explanation.trim().length <= 3000 &&
     ["easy", "medium", "hard"].includes(payload.difficulty || "medium");
@@ -179,8 +180,10 @@ Deno.serve(async (req: Request) => {
     const questionId = typeof body.question_id === "string" ? body.question_id : "";
     if (!/^[0-9a-f-]{36}$/i.test(questionId) || !validQuestion(body)) return reply({ error: "Provide a valid question ID, four options, a correct answer and an explanation." }, 400);
     const { data: existing, error: existingError } = await admin.from("questions")
-      .select("id,subject_id,exam_type").eq("id", questionId).maybeSingle();
+      .select("id,subject_id,exam_type,topic,question_text,options,difficulty").eq("id", questionId).maybeSingle();
     if (existingError || !existing) return reply({ error: "Question not found." }, 404);
+    const { data: existingKey, error: existingKeyError } = await admin.schema("private").from("question_answer_keys").select("question_id").eq("question_id", questionId).maybeSingle();
+    if (existingKeyError || !existingKey) return reply({ error: "This question has no private answer key and cannot be edited safely." }, 409);
     const { data: linked } = await admin.from("exam_questions").select("exam_id,exams(is_published)").eq("question_id", questionId);
     if ((linked || []).some((row: any) => {
       const exam = Array.isArray(row.exams) ? row.exams[0] : row.exams;
@@ -201,7 +204,12 @@ Deno.serve(async (req: Request) => {
     const { error: keyUpdateError } = await admin.schema("private").from("question_answer_keys").update({
       correct_option: body.correct_option, explanation: body.explanation.trim()
     }).eq("question_id", questionId);
-    if (keyUpdateError) return reply({ error: "Question text was updated, but its answer key could not be updated. Contact support before publishing." }, 500);
+    if (keyUpdateError) {
+      await admin.from("questions").update({
+        topic: existing.topic, question_text: existing.question_text, options: existing.options, difficulty: existing.difficulty
+      }).eq("id", questionId);
+      return reply({ error: "The answer key update failed. The original question text was restored." }, 500);
+    }
     await admin.schema("private").from("question_provenance").update({
       verification_status: "editorial_review",
       editorial_note: "Question edited by an administrator. Re-check the answer key and syllabus alignment before relying on it."
