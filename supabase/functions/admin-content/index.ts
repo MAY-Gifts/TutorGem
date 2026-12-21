@@ -72,7 +72,7 @@ Deno.serve(async (req: Request) => {
     return reply({ success: true, is_published: body.is_published });
   }
 
-  const normalizeStem = (value: string) => value.trim().toLowerCase().replace(/\\s+/g, " ");
+  const normalizeStem = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
   const validQuestion = (payload: any) =>
     typeof payload.question_text === "string" && payload.question_text.trim().length > 0 && payload.question_text.trim().length <= 3000 &&
     Array.isArray(payload.options) && payload.options.length === 4 &&
@@ -142,10 +142,7 @@ Deno.serve(async (req: Request) => {
     const questionId = typeof body.question_id === "string" ? body.question_id : "";
     if (!/^[0-9a-f-]{36}$/i.test(questionId)) return reply({ error: "A valid question ID is required." }, 400);
     const { data: linked } = await admin.from("exam_questions").select("exam_id,exams(is_published)").eq("question_id", questionId);
-    if ((linked || []).some((row: any) => {
-      const exam = Array.isArray(row.exams) ? row.exams[0] : row.exams;
-      return exam?.is_published === true;
-    })) return reply({ error: "Unpublish linked examinations before archiving this question." }, 409);
+    if ((linked || []).length) return reply({ error: "Remove this question from every draft or published exam set before archiving it." }, 409);
     const { error } = await admin.from("questions").update({ is_published: false }).eq("id", questionId);
     if (error) return reply({ error: error.message }, 400);
     return reply({ success: true, archived: true });
