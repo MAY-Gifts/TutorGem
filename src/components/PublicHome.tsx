@@ -8,6 +8,7 @@ type ExamCount = { type: string; count: number }
 export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
   const [subjects, setSubjects] = useState<string[]>([])
   const [questionCount, setQuestionCount] = useState<number | null>(null)
+  const [catalogueError, setCatalogueError] = useState(false)
   const [examCounts, setExamCounts] = useState<ExamCount[]>([])
   const [subjectSearch, setSubjectSearch] = useState('')
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -17,14 +18,15 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
     const dbClient = client as SupabaseClient
     let cancelled = false
     async function loadPublicCatalogue() {
-      const [{ data: subjectRows }, { count: questions }, ...examResults] = await Promise.all([
+      const [{ data: subjectRows, error: subjectError }, { count: questions, error: questionError }, ...examResults] = await Promise.all([
         dbClient.from('subjects').select('name').eq('is_active', true).order('name'),
         dbClient.from('questions').select('id', { count: 'exact', head: true }).eq('is_published', true).eq('exam_type', 'JAMB'),
         ...['JAMB', 'WAEC', 'NECO'].map((type) => dbClient.from('exams').select('id', { count: 'exact', head: true }).eq('is_published', true).eq('exam_type', type))
       ])
       if (cancelled) return
       setSubjects((subjectRows || []).map((row: { name: string }) => row.name))
-      setQuestionCount(questions ?? 0)
+      setCatalogueError(Boolean(subjectError || questionError))
+      setQuestionCount(questionError ? null : (questions ?? 0))
       setExamCounts(['JAMB', 'WAEC', 'NECO'].map((type, index) => ({ type, count: examResults[index]?.count ?? 0 })))
     }
     void loadPublicCatalogue()
@@ -68,7 +70,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
       </section>
 
       <section className="public-stats" aria-label="TutorGem learning catalogue">
-        <div><strong>{questionCount === null ? '—' : questionCount.toLocaleString('en-NG') + '+'}</strong><span>Published JAMB practice questions</span></div>
+        <div><strong>{questionCount === null ? '—' : questionCount > 0 ? questionCount.toLocaleString('en-NG') + '+' : '0'}</strong><span>{catalogueError ? 'Question count temporarily unavailable' : 'Published JAMB practice questions'}</span></div>
         <div><strong>{subjects.length || '—'}</strong><span>Active subjects</span></div>
         <div><strong>Anytime</strong><span>Learn at your own pace</span></div>
       </section>
@@ -83,7 +85,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
           ].map((exam) => {
             const count = examCounts.find((item) => item.type === exam.type)?.count ?? 0
             return <article className={`public-exam-card ${exam.tone}`} key={exam.type}>
-              <div className="public-exam-mark">{exam.type === 'JAMB' ? 'J' : exam.type === 'WAEC' ? 'W' : 'N'}</div>
+              <div className="public-exam-mark"><img src={exam.type === 'JAMB' ? 'https://thenationonlineng.net/wp-content/uploads/2019/06/2019-UTME.jpg' : exam.type === 'WAEC' ? 'https://waecinternational.org/timetable/images/logo.png' : 'https://ssceexternal.neco.gov.ng/assets/neco-logo.df6f9256.png'} alt={`${exam.type} examination body logo`} loading="lazy" /></div>
               <span className="public-exam-state">{count > 0 ? `${count} papers available` : 'Coming soon'}</span>
               <h3>{exam.type}</h3><b>{exam.full}</b><p>{exam.desc}</p>
               <button onClick={onSignUp}>{count > 0 ? 'Explore practice' : 'Join TutorGem'} <ArrowRight size={15}/></button>
