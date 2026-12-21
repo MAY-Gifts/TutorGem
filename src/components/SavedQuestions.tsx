@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Bookmark, BookmarkX, BookOpen, LoaderCircle, Search, Sparkles } from 'lucide-react'
+import { Bookmark, BookmarkX, BookOpen, LoaderCircle, Search } from 'lucide-react'
 
 type SavedQuestion = {
   id: string
@@ -95,7 +95,7 @@ export default function SavedQuestions({ client, onMessage }: Props) {
         <div className="saved-state"><Bookmark size={30}/><b>{error}</b><span>Once you sign in, your personal question library will appear here.</span></div>
       ) : visibleRows.length === 0 ? (
         <div className="saved-state">
-          <div className="saved-empty-icon"><Sparkles size={25}/></div>
+          <div className="saved-empty-icon"><BookOpen size={25}/></div>
           <b>{rows.length ? 'No matching questions' : 'Your saved library is waiting'}</b>
           <span>{rows.length ? 'Try a different search term.' : 'Save questions while practising and they will be collected here for quick revision.'}</span>
           {!rows.length && <div className="saved-empty-note"><BookOpen size={16}/> Your saved questions stay private to your account.</div>}

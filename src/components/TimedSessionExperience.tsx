@@ -5,8 +5,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 type Subject = { id: string; name: string; questionCount: number };
 type Question = { id: string; question_text: string; options: string[]; topic: string | null; question_image_url: string | null; source_year: number | null; subject_id: string };
 type SessionQuestion = { question_id: string; subject_id: string; position: number; option_order: number[]; questions: Question | Question[] | null };
-type Session = { id: string; mode: 'practice' | 'full_exam'; exam_type: 'JAMB' | 'WAEC' | 'NECO' | 'GENERAL'; exam_id: string | null; question_count: number; duration_seconds: number; started_at: string; expires_at: string; status: string; subject_ids: string[] };
-type ExamSet = { id: string; title: string; exam_type: 'WAEC' | 'NECO'; duration_minutes: number; total_questions: number };
+type Session = { id: string; mode: 'practice' | 'full_exam'; exam_type: 'JAMB' | 'WAEC' | 'NECO' | 'POST_UTME' | 'GENERAL'; exam_id: string | null; question_count: number; duration_seconds: number; started_at: string; expires_at: string; status: string; subject_ids: string[] };
+type ExamSet = { id: string; title: string; exam_type: 'WAEC' | 'NECO' | 'POST_UTME'; duration_minutes: number; total_questions: number };
 type Feedback = { is_correct: boolean; correct_option: number; explanation: string | null };
 type Outcome = { session_id: string; status: string; question_count: number; answered_count: number; correct_answers: number; score: number; duration_seconds: number };
 type Props = { client: SupabaseClient; onMessage: (message: string) => void };
@@ -18,7 +18,7 @@ const formatTime = (seconds: number) => `${Math.floor(seconds / 3600).toString()
 
 export default function TimedSessionExperience({ client, onMessage }: Props) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [examType, setExamType] = useState<'JAMB' | 'WAEC' | 'NECO' | 'GENERAL'>('JAMB');
+  const [examType, setExamType] = useState<'JAMB' | 'WAEC' | 'NECO' | 'POST_UTME' | 'GENERAL'>('JAMB');
   const [examSets, setExamSets] = useState<ExamSet[]>([]);
   const [selectedExamId, setSelectedExamId] = useState('');
   const [mode, setMode] = useState<'practice' | 'full_exam'>('practice');
@@ -53,7 +53,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
     ? practiceSubjectIds.length > 0 && selectedPracticeTotal >= practiceCount
     : examType === 'JAMB'
       ? examSubjectIds.length === 3 && !!english && english.questionCount >= 60 && selectedExamSubjects.every((subject) => subject.questionCount >= 40)
-      : (examType === 'WAEC' || examType === 'NECO') && !!selectedExamSet;
+      : (examType === 'WAEC' || examType === 'NECO' || examType === 'POST_UTME') && !!selectedExamSet;
 
   const loadSession = useCallback(async (active: Session, restore = false) => {
     const [{ data: links, error: linksError }, { data: saved, error: savedError }] = await Promise.all([
@@ -113,7 +113,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
           const { data, error } = await client.rpc('count_unique_practice_questions', { p_subject_id: row.id, p_exam_type: examType });
           return { id: row.id, count: data ?? 0, error };
         })),
-        examType === 'WAEC' || examType === 'NECO'
+        examType === 'WAEC' || examType === 'NECO' || examType === 'POST_UTME'
           ? client.from('exams').select('id,title,exam_type,duration_minutes,total_questions').eq('is_published', true).eq('exam_type', examType).order('title')
           : Promise.resolve({ data: [] as ExamSet[], error: null }),
       ]);
@@ -137,7 +137,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
       if (userData.user) {
         const { data: active } = await client.from('timed_sessions').select('id,mode,exam_type,exam_id,question_count,duration_seconds,started_at,expires_at,status,subject_ids').eq('user_id', userData.user.id).eq('status', 'in_progress').order('started_at', { ascending: false }).limit(1).maybeSingle();
         if (!cancelled && active) {
-          if (active.exam_type && active.exam_type !== examType) setExamType(active.exam_type as 'JAMB' | 'WAEC' | 'NECO' | 'GENERAL');
+          if (active.exam_type && active.exam_type !== examType) setExamType(active.exam_type as 'JAMB' | 'WAEC' | 'NECO' | 'POST_UTME' | 'GENERAL');
           if (new Date(active.expires_at).getTime() <= Date.now()) {
             await loadSession(active as Session);
             await finalize(active.id);
@@ -265,15 +265,15 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
   }
 
   return <section className="exam-library timed-mode-centre">
-    <div className="exam-library-head"><div><span className="section-kicker">TUTORGEM CBT CENTRE</span><h2>Choose your examination mode</h2><p>Practise from the central question bank across JAMB, WAEC, NECO or all available categories.</p></div><div className="library-count"><GraduationCap size={18}/><b>{subjects.length}</b><span>available subjects</span></div></div>
+    <div className="exam-library-head"><div><span className="section-kicker">TUTORGEM CBT CENTRE</span><h2>Choose your examination mode</h2><p>Practise from the central question bank across JAMB, WAEC, NECO, Post-UTME or all available categories.</p></div><div className="library-count"><GraduationCap size={18}/><b>{subjects.length}</b><span>available subjects</span></div></div>
     {restoreMessage && <div className="reminder-disclosure"><ShieldCheck size={16}/><span>{restoreMessage}</span></div>}
-    <div className="board-selector" role="group" aria-label="Choose examination category">{(['JAMB','WAEC','NECO','GENERAL'] as const).map((board) => <button key={board} type="button" className={examType === board ? 'active' : ''} onClick={() => { setExamType(board); setPracticeSubjectIds([]); setExamSubjectIds([]); setSelectedExamId(''); if (board === 'GENERAL') setMode('practice'); }}>{board === 'GENERAL' ? 'General Practice' : board === 'JAMB' ? 'JAMB / UTME' : board}</button>)}</div>
+    <div className="board-selector" role="group" aria-label="Choose examination category">{(['JAMB','WAEC','NECO','POST_UTME','GENERAL'] as const).map((board) => <button key={board} type="button" className={examType === board ? 'active' : ''} onClick={() => { setExamType(board); setPracticeSubjectIds([]); setExamSubjectIds([]); setSelectedExamId(''); if (board === 'GENERAL') setMode('practice'); }}>{board === 'GENERAL' ? 'General Practice' : board === 'JAMB' ? 'JAMB / UTME' : board === 'POST_UTME' ? 'Post-UTME' : board}</button>)}</div>
     <div className="timed-mode-tabs"><button className={mode === 'practice' ? 'active' : ''} onClick={() => setMode('practice')}>Practice Mode</button><button className={mode === 'full_exam' ? 'active' : ''} disabled={examType === 'GENERAL'} onClick={() => setMode('full_exam')}>Full Exam Mode</button></div>
     {mode === 'practice' ? <article className="practice-setup-card timed-setup-card">
       <div className="practice-setup-intro"><span className="section-kicker">TIMED, {examType} PRACTICE</span><h3>Choose your session size</h3><p>Select one or more subjects. TutorGem will draw from the central question bank, filter by your selected examination category and shuffle each session.</p></div>
       <div className="timed-preset-grid">{presets.map((preset) => <button key={preset.count} className={practiceCount === preset.count ? 'timed-preset selected' : 'timed-preset'} onClick={() => setPracticeCount(preset.count)}><strong>{preset.count}</strong><span>Questions</span><b><Clock3 size={14}/>{preset.label}</b></button>)}</div>
       <div className="timed-subject-heading"><b>Select subjects</b><span>{practiceSubjectIds.length} selected · {selectedPracticeTotal.toLocaleString()} {examType === 'GENERAL' ? 'questions across all categories' : `${examType} questions`} available</span></div>
-      <div className="timed-subject-grid">{subjects.map((subject) => <label key={subject.id} className={practiceSubjectIds.includes(subject.id) ? 'timed-subject selected' : 'timed-subject'}><input type="checkbox" checked={practiceSubjectIds.includes(subject.id)} onChange={(event) => setPracticeSubjectIds((previous) => event.target.checked ? [...previous, subject.id] : previous.filter((id) => id !== subject.id))}/><span><b>{subject.name}</b><small>{subject.questionCount.toLocaleString()} unique questions</small></span><CheckCircle2 size={16}/></label>)}</div>
+      {examType === 'POST_UTME' && subjects.length === 0 && <p className="post-utme-empty">The Post-UTME question bank is not populated yet. Add verified Post-UTME questions in Admin Studio to activate practice.</p>}<div className="timed-subject-grid">{subjects.map((subject) => <label key={subject.id} className={practiceSubjectIds.includes(subject.id) ? 'timed-subject selected' : 'timed-subject'}><input type="checkbox" checked={practiceSubjectIds.includes(subject.id)} onChange={(event) => setPracticeSubjectIds((previous) => event.target.checked ? [...previous, subject.id] : previous.filter((id) => id !== subject.id))}/><span><b>{subject.name}</b><small>{subject.questionCount.toLocaleString()} unique questions</small></span><CheckCircle2 size={16}/></label>)}</div>
       {selectedPracticeTotal < practiceCount && <p className="timed-validation">Select more subjects to reach the {practiceCount}-question session requirement.</p>}
       <button className="hero-cta timed-start" disabled={!canStart || starting} onClick={() => void startSession()}>{starting ? <><LoaderCircle className="notifications-spin" size={16}/> Preparing session…</> : <>Start {practiceCount}-question practice <ArrowRight size={16}/></>}</button>
     </article> : <article className="practice-setup-card timed-setup-card">
@@ -283,7 +283,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
       <div className="timed-subject-heading"><b>Choose three other subjects</b><span>{examSubjectIds.length} of 3 selected</span></div>
       <div className="timed-subject-grid">{subjects.filter((subject) => subject.name.toLowerCase() !== englishName.toLowerCase()).map((subject) => <label key={subject.id} className={examSubjectIds.includes(subject.id) ? 'timed-subject selected' : 'timed-subject'}><input type="checkbox" checked={examSubjectIds.includes(subject.id)} disabled={!examSubjectIds.includes(subject.id) && examSubjectIds.length >= 3} onChange={(event) => setExamSubjectIds((previous) => event.target.checked ? [...previous, subject.id] : previous.filter((id) => id !== subject.id))}/><span><b>{subject.name}</b><small>{subject.questionCount} unique questions · 40 required</small></span><CheckCircle2 size={16}/></label>)}</div>
       {!canStart && <p className="timed-validation">Choose exactly three additional subjects. Each needs at least 40 published questions.</p>}
-      <button className="hero-cta timed-start" disabled={!canStart || starting} onClick={() => void startSession()}>{starting ? <><LoaderCircle className="notifications-spin" size={16}/> Preparing JAMB mock…</> : <>Start full JAMB mock <ArrowRight size={16}/></>}</button></> : <><div className="practice-setup-intro"><span className="section-kicker">{examType} SUBJECT PAPER</span><h3>Choose a published subject paper</h3><p>Use the existing published {examType} question set. TutorGem will randomise the question order and answer options for this attempt.</p></div><label className="board-paper-select"><span>Published {examType} paper</span><select value={selectedExamId} onChange={(event) => setSelectedExamId(event.target.value)}><option value="">Choose a subject paper</option>{examSets.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.total_questions} questions</option>)}</select></label>{selectedExamSet && <div className="board-paper-summary"><strong>{selectedExamSet.total_questions} questions</strong><span>{selectedExamSet.duration_minutes} minutes · {selectedExamSet.exam_type}</span></div>}<button className="hero-cta timed-start" disabled={!canStart || starting} onClick={() => void startSession()}>{starting ? 'Preparing subject paper…' : `Start ${examType} subject paper`} <ArrowRight size={16}/></button></>}
+      <button className="hero-cta timed-start" disabled={!canStart || starting} onClick={() => void startSession()}>{starting ? <><LoaderCircle className="notifications-spin" size={16}/> Preparing JAMB mock…</> : <>Start full JAMB mock <ArrowRight size={16}/></>}</button></> : <><div className="practice-setup-intro"><span className="section-kicker">{examType} SUBJECT PAPER</span><h3>Choose a published subject paper</h3><p>Use the existing published {examType} question set. TutorGem will randomise the question order and answer options for this attempt.</p></div>{examSets.length === 0 && <p className="post-utme-empty">No published {examType} subject papers are available yet. Add verified questions and publish a subject paper in Admin Studio to activate this mode.</p>}<label className="board-paper-select"><span>Published {examType} paper</span><select value={selectedExamId} onChange={(event) => setSelectedExamId(event.target.value)}><option value="">Choose a subject paper</option>{examSets.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.total_questions} questions</option>)}</select></label>{selectedExamSet && <div className="board-paper-summary"><strong>{selectedExamSet.total_questions} questions</strong><span>{selectedExamSet.duration_minutes} minutes · {selectedExamSet.exam_type}</span></div>}<button className="hero-cta timed-start" disabled={!canStart || starting} onClick={() => void startSession()}>{starting ? 'Preparing subject paper…' : `Start ${examType} subject paper`} <ArrowRight size={16}/></button></>}
     </article>}
   </section>;
 }

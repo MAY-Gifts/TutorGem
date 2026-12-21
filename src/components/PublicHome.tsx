@@ -18,11 +18,11 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
     async function loadPublicCatalogue() {
       const [{ data: subjectRows }, ...examResults] = await Promise.all([
         dbClient.from('subjects').select('name').eq('is_active', true).order('name'),
-        ...['JAMB', 'WAEC', 'NECO'].map((type) => dbClient.from('exams').select('id', { count: 'exact', head: true }).eq('is_published', true).eq('exam_type', type))
+        ...['JAMB', 'WAEC', 'NECO', 'POST_UTME'].map((type) => dbClient.from('exams').select('id', { count: 'exact', head: true }).eq('is_published', true).eq('exam_type', type))
       ])
       if (cancelled) return
       setSubjects((subjectRows || []).map((row: { name: string }) => row.name))
-      setExamCounts(['JAMB', 'WAEC', 'NECO'].map((type, index) => ({ type, count: examResults[index]?.count ?? 0 })))
+      setExamCounts(['JAMB', 'WAEC', 'NECO', 'POST_UTME'].map((type, index) => ({ type, count: examResults[index]?.count ?? 0 })))
     }
     void loadPublicCatalogue()
     return () => { cancelled = true }
@@ -61,7 +61,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
           <div className="public-study-note"><span className="public-note-icon"><Target size={17}/></span><span><b>One question at a time</b><small>Progress adds up.</small></span></div>
           <div className="public-art-label">STUDY WITH PURPOSE</div>
         </div>
-        <div className="public-hero-bottom"><span>MADE FOR NIGERIAN STUDENTS</span><span>JAMB · WAEC · NECO PREPARATION</span></div>
+        <div className="public-hero-bottom"><span>MADE FOR NIGERIAN STUDENTS</span><span>JAMB · WAEC · NECO · POST-UTME</span></div>
       </section>
 
       <section className="public-stats" aria-label="TutorGem learning catalogue">
@@ -76,11 +76,12 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
           {[
             { type: 'JAMB', full: 'Unified Tertiary Matriculation Examination', desc: 'Build your UTME confidence with organised subject practice and timed CBT sessions.', tone: 'jamb' },
             { type: 'WAEC', full: 'West African Senior School Certificate', desc: 'A dedicated space for secondary school examination preparation.', tone: 'waec' },
-            { type: 'NECO', full: 'National Examinations Council', desc: 'Prepare steadily with a clear path to your next academic step.', tone: 'neco' }
+            { type: 'NECO', full: 'National Examinations Council', desc: 'Prepare steadily with a clear path to your next academic step.', tone: 'neco' },
+            { type: 'POST_UTME', full: 'University Post-UTME Screening', desc: 'Prepare for institution-specific admission screening. Published practice papers are coming soon.', tone: 'post-utme' }
           ].map((exam) => {
             const count = examCounts.find((item) => item.type === exam.type)?.count ?? 0
             return <article className={`public-exam-card ${exam.tone}`} key={exam.type}>
-              <div className="public-exam-mark"><img src={exam.type === 'JAMB' ? 'https://thenationonlineng.net/wp-content/uploads/2019/06/2019-UTME.jpg' : exam.type === 'WAEC' ? 'https://waecinternational.org/timetable/images/logo.png' : 'https://ssceexternal.neco.gov.ng/assets/neco-logo.df6f9256.png'} alt={`${exam.type} examination body logo`} loading="lazy" /></div>
+              <div className="public-exam-mark">{exam.type === 'POST_UTME' ? <GraduationCap size={30}/> : <img src={exam.type === 'JAMB' ? 'https://thenationonlineng.net/wp-content/uploads/2019/06/2019-UTME.jpg' : exam.type === 'WAEC' ? 'https://waecinternational.org/timetable/images/logo.png' : 'https://ssceexternal.neco.gov.ng/assets/neco-logo.df6f9256.png'} alt={`${exam.type} examination body logo`} loading="lazy" />}</div>
               <span className="public-exam-state">{count > 0 ? `${count} papers available` : 'Coming soon'}</span>
               <h3>{exam.type}</h3><b>{exam.full}</b><p>{exam.desc}</p>
               <button onClick={onSignUp}>{count > 0 ? 'Explore practice' : 'Join TutorGem'} <ArrowRight size={15}/></button>
