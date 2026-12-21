@@ -148,6 +148,73 @@ Deno.serve(async (req: Request) => {
     return reply({ success: true, archived: true });
   }
 
+  if (body.action === "bulk_import_questions") {
+    const items = Array.isArray(body.items) ? body.items : [];
+    if (items.length < 1 || items.length > 100) return reply({ error: "Import between 1 and 100 questions per batch." }, 400);
+    if (items.some((item: any) =>
+      !/^[0-9a-f-]{36}$/i.test(String(item.subject_id || "")) ||
+      !["JAMB", "WAEC", "NECO", "POST_UTME", "GENERAL"].includes(item.exam_type) ||
+      !validQuestion(item)
+    )) return reply({ error: "Every item must include an active subject, supported category, four options, a valid correct-option index and an explanation of at least 10 characters." }, 400);
+
+    const subjectIds = [...new Set(items.map((item: any) => item.subject_id))];
+    const { data: subjectRows, error: subjectError } = await admin.from("subjects").select("id,slug,is_active").in("id", subjectIds);
+    if (subjectError || (subjectRows || []).length !== subjectIds.length || (subjectRows || []).some((row: any) => !row.is_active)) {
+      return reply({ error: "Every imported question must reference an active subject." }, 400);
+    }
+    const subjectMap = new Map((subjectRows || []).map((row: any) => [row.id, row]));
+    const keyFor = (item: any) => item.subject_id + "|" + item.exam_type + "|" + normalizeStem(item.question_text);
+    const batchKeys = items.map(keyFor);
+    if (new Set(batchKeys).size !== batchKeys.length) return reply({ error: "The import contains duplicate question stems for the same subject and category." }, 409);
+
+    const { data: existingRows, error: existingError } = await admin.from("questions")
+      .select("subject_id,exam_type,question_text").in("subject_id", subjectIds);
+    if (existingError) return reply({ error: "Could not validate existing question stems." }, 500);
+    const existingKeys = new Set((existingRows || []).map((row: any) => keyFor(row)));
+    if (batchKeys.some(key => existingKeys.has(key))) return reply({ error: "At least one imported question already exists in the same subject and category." }, 409);
+
+    const questionPayloads = items.map((item: any) => ({
+      subject_id: item.subject_id, exam_type: item.exam_type,
+      topic: typeof item.topic === "string" ? item.topic.trim() || null : null,
+      question_text: item.question_text.trim(), options: item.options.map((value: string) => value.trim()),
+      difficulty: item.difficulty || "medium", source_year: null, is_published: true, created_by: user.id
+    }));
+    const { data: inserted, error: insertError } = await admin.from("questions").insert(questionPayloads)
+      .select("id,subject_id,exam_type,question_text");
+    if (insertError || !inserted || inserted.length !== items.length) return reply({ error: insertError?.message || "The question batch could not be inserted." }, 400);
+
+    const inputMap = new Map(items.map((item: any) => [keyFor(item), item]));
+    const insertedIds = inserted.map((row: any) => row.id);
+    const keyRows = inserted.map((row: any) => {
+      const item = inputMap.get(keyFor(row)) as any;
+      return { question_id: row.id, correct_option: item.correct_option, explanation: item.explanation.trim() };
+    });
+    const provenanceRows = inserted.map((row: any) => {
+      const subject = subjectMap.get(row.subject_id) as any;
+      const itemCode = `TG-${row.exam_type}-${subject.slug}-${crypto.randomUUID().toUpperCase()}`;
+      return {
+        question_id: row.id, item_code: itemCode,
+        exam_slug: `${String(row.exam_type).toLowerCase()}-${subject.slug}-practice-bank`,
+        origin: "original", verification_status: "editorial_review",
+        reference_name: "TutorGem original practice material", reference_url: null, reference_year: null,
+        editorial_note: "Original TutorGem practice question imported by an administrator. Not represented as an official past-paper item; editorial review is required."
+      };
+    });
+    const [keyInsert, provenanceInsert] = await Promise.all([
+      admin.schema("private").from("question_answer_keys").insert(keyRows),
+      admin.schema("private").from("question_provenance").insert(provenanceRows)
+    ]);
+    if (keyInsert.error || provenanceInsert.error) {
+      await Promise.all([
+        admin.schema("private").from("question_answer_keys").delete().in("question_id", insertedIds),
+        admin.schema("private").from("question_provenance").delete().in("question_id", insertedIds)
+      ]);
+      await admin.from("questions").delete().in("id", insertedIds);
+      return reply({ error: "The question batch could not be saved with complete answer keys and provenance. No imported questions were retained." }, 500);
+    }
+    return reply({ success: true, imported_count: inserted.length, question_ids: insertedIds });
+  }
+
   if (body.action !== "create_question") return reply({ error: "Unsupported action." }, 400);
   const { subject_id, exam_type, topic, question_text, options, correct_option, explanation, difficulty, exam_id } = body;
   if (!/^[0-9a-f-]{36}$/i.test(String(subject_id || "")) || !validQuestion(body) || !["JAMB", "WAEC", "NECO", "POST_UTME", "GENERAL"].includes(exam_type)) {
