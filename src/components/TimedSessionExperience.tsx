@@ -39,6 +39,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
     return question ? { ...question, option_order: shuffleLabels(row.option_order || []) } : null;
   }).filter(Boolean) as (Question & { option_order: number[] })[], [sessionQuestions]);
   const currentQuestion = questionRows[current] || null;
+  const currentSubjectName = currentQuestion ? subjects.find((subject) => subject.id === currentQuestion.subject_id)?.name : undefined;
   const selectedSubjectCount = mode === 'practice' ? practiceSubjectIds.length : examSubjectIds.length;
   const english = subjects.find((subject) => subject.name.toLocaleLowerCase() === englishName.toLocaleLowerCase());
   const selectedPracticeTotal = subjects.filter((subject) => practiceSubjectIds.includes(subject.id)).reduce((sum, subject) => sum + subject.questionCount, 0);
@@ -213,7 +214,7 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
       <div className="cbt-topline"><button className="cbt-back" onClick={() => onMessage('Your timed session is saved. You can leave this page and resume it later.') }><ArrowLeft size={16}/> Session saved</button><div className="cbt-exam-title"><b>{session.mode === 'full_exam' ? 'JAMB Full Exam Mode' : 'Timed Practice Mode'}</b><span>{session.question_count} questions · {session.mode === 'full_exam' ? 'JAMB format' : 'Mixed selected subjects'}</span><small className="cbt-save-status saved">Progress saved to your account</small></div><div className={secondsLeft < 300 ? 'cbt-timer urgent' : 'cbt-timer'}><Clock3 size={16}/>{formatTime(secondsLeft)}</div></div>
       <div className="cbt-progress"><span style={{ width: `${((current + 1) / questionRows.length) * 100}%` }}/></div>
       <div className="cbt-layout"><div className="cbt-question-panel">
-        <div className="cbt-question-meta"><span>QUESTION {current + 1} OF {questionRows.length}</span><span className="practice-session-progress">{answeredCount} answered</span></div>
+        <div className="cbt-question-meta"><span>QUESTION {current + 1} OF {questionRows.length} · {currentSubjectName || 'JAMB CBT'}</span><span className="practice-session-progress">{answeredCount} answered</span></div>
         <h2>{currentQuestion.question_text}</h2>
         {currentQuestion.question_image_url && <img className="cbt-question-image" src={currentQuestion.question_image_url} alt="Question illustration"/>}
         <div className="cbt-options">{displayedOptions.map((option, index) => {
