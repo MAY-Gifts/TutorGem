@@ -41,7 +41,6 @@ export default function TimedSessionExperience({ client, onMessage }: Props) {
   }).filter(Boolean) as (Question & { option_order: number[] })[], [sessionQuestions]);
   const currentQuestion = questionRows[current] || null;
   const currentSubjectName = currentQuestion ? subjects.find((subject) => subject.id === currentQuestion.subject_id)?.name : undefined;
-  const selectedSubjectCount = mode === 'practice' ? practiceSubjectIds.length : examSubjectIds.length;
   const english = subjects.find((subject) => subject.name.toLocaleLowerCase() === englishName.toLocaleLowerCase());
   const selectedPracticeTotal = subjects.filter((subject) => practiceSubjectIds.includes(subject.id)).reduce((sum, subject) => sum + subject.questionCount, 0);
   const selectedExamSubjects = subjects.filter((subject) => examSubjectIds.includes(subject.id));
