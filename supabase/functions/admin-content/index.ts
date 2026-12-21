@@ -71,6 +71,27 @@ Deno.serve(async (req: Request) => {
     return reply({ success: true, subject: data });
   }
 
+  if (body.action === "set_subject_active") {
+    const subjectId = typeof body.subject_id === "string" ? body.subject_id : "";
+    if (!/^[0-9a-f-]{36}$/i.test(subjectId) || typeof body.is_active !== "boolean") return reply({ error: "Choose a valid subject and active state." }, 400);
+    if (!body.is_active) {
+      const { data: questions, error: questionError } = await admin.from("questions").select("id").eq("subject_id", subjectId);
+      if (questionError) return reply({ error: "Could not check linked exam content." }, 500);
+      const ids = (questions || []).map((row: any) => row.id);
+      if (ids.length) {
+        const { data: links, error: linksError } = await admin.from("exam_questions").select("exam_id,exams(is_published)").in("question_id", ids);
+        if (linksError) return reply({ error: "Could not check published examination links." }, 500);
+        if ((links || []).some((row: any) => {
+          const exam = Array.isArray(row.exams) ? row.exams[0] : row.exams;
+          return exam?.is_published === true;
+        })) return reply({ error: "Unpublish examinations containing this subject before deactivating it." }, 409);
+      }
+    }
+    const { error } = await admin.from("subjects").update({ is_active: body.is_active }).eq("id", subjectId);
+    if (error) return reply({ error: error.message }, 400);
+    return reply({ success: true, is_active: body.is_active });
+  }
+
   if (body.action === "create_exam") {
     const title = typeof body.title === "string" ? body.title.trim() : "";
     const type = body.exam_type;
