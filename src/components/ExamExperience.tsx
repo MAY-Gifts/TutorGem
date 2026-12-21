@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, FileText, Flag, GraduationCap, ListChecks, ShieldCheck, Bookmark, BookmarkCheck, Search, X, XCircle } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, FileText, Flag, Folder, FolderOpen, GraduationCap, ListChecks, ShieldCheck, Bookmark, BookmarkCheck, Search, X, XCircle } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { buildAnswerSheet, countAnsweredAnswers, getRemainingSeconds, getSaveableAnswers, getSafeQuestionIndex, getRemainingSecondsUntil, isCompleteAnswerSheet, mapCanonicalAnswersToDisplay, mapReviewOptionsToDisplay, orderQuestionOptions, orderQuestionsByIds, type QuestionOptionOrder } from '../lib/exam-utils'
 
-type Exam = { id: string; title: string; exam_type: string; description: string | null; duration_minutes: number; total_questions: number; instructions: string | null }
+type Exam = { id: string; title: string; exam_type: string; description: string | null; duration_minutes: number; total_questions: number; instructions: string | null; subject_name?: string }
 type Question = { id: string; question_text: string; options: string[]; topic: string | null; difficulty: string; question_image_url?: string | null; source_year?: number | null; subject_id?: string }
 type PracticeSubject = { id: string; name: string; questionCount: number }
 type Props = { client: SupabaseClient; initialPractice?: boolean; initialQuestionId?: string | null; onClearQuestion?: () => void; onMessage: (message: string) => void }
@@ -26,6 +26,7 @@ const formatTime = (seconds: number) => `${Math.floor(seconds / 3600).toString()
 export default function ExamExperience({ client, initialPractice = false, initialQuestionId = null, onClearQuestion, onMessage }: Props) {
   const [exams, setExams] = useState<Exam[]>([])
   const [filter, setFilter] = useState('ALL')
+  const [openSubjectFolder, setOpenSubjectFolder] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [activeExam, setActiveExam] = useState<Exam | null>(null)
@@ -70,8 +71,24 @@ export default function ExamExperience({ client, initialPractice = false, initia
   async function loadExams() {
     setLoading(true)
     const { data, error } = await client.from('exams').select('id,title,exam_type,description,duration_minutes,total_questions,instructions').eq('is_published', true).order('created_at', { ascending: false })
-    if (error) onMessage(error.message)
-    setExams((data || []) as Exam[])
+    if (error) { onMessage(error.message); setExams([]); setLoading(false); return }
+    const examIds = (data || []).map((exam: { id: string }) => exam.id)
+    const subjectByExam = new Map<string, Set<string>>()
+    if (examIds.length) {
+      const { data: links, error: linksError } = await client.from('exam_questions').select('exam_id,questions(subject_id,subjects(name))').in('exam_id', examIds)
+      if (linksError) onMessage('Some subject folders could not be loaded. Please refresh.')
+      for (const link of links || []) {
+        const question = Array.isArray(link.questions) ? link.questions[0] : link.questions
+        const subject = question?.subjects
+        const subjectRow = Array.isArray(subject) ? subject[0] : subject
+        if (subjectRow?.name) {
+          const names = subjectByExam.get(link.exam_id) || new Set<string>()
+          names.add(subjectRow.name)
+          subjectByExam.set(link.exam_id, names)
+        }
+      }
+    }
+    setExams((data || []).map((exam: Exam) => ({ ...exam, subject_name: subjectByExam.get(exam.id)?.size === 1 ? [...(subjectByExam.get(exam.id) || [])][0] : 'General / Mixed' })) as Exam[])
     setLoading(false)
   }
   useEffect(() => { void loadExams() }, [])
@@ -570,14 +587,15 @@ export default function ExamExperience({ client, initialPractice = false, initia
   }
 
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase()
-  const visible = exams.filter(exam => (filter === 'ALL' || exam.exam_type === filter) && (!normalizedSearch || [exam.title, exam.description, exam.exam_type].some(value => value?.toLocaleLowerCase().includes(normalizedSearch))))
+  const visible = exams.filter(exam => (filter === 'ALL' || exam.exam_type === filter) && (!normalizedSearch || [exam.title, exam.description, exam.exam_type, exam.subject_name].some(value => value?.toLocaleLowerCase().includes(normalizedSearch))))
+  const folderNames = [...new Set(visible.map(exam => exam.subject_name || 'General / Mixed'))].sort((a, b) => a.localeCompare(b))
   const categoryCount = (type: string) => type === 'ALL' ? exams.length : exams.filter(exam => exam.exam_type === type).length
   return <section className="exam-library">
     <div className="exam-library-head"><div><span className="section-kicker">{initialPractice?'PRACTICE CENTRE':'EXAMINATION LIBRARY'}</span><h2>{initialPractice?'Choose a practice exam':'Explore examinations'}</h2><p>{initialPractice?'Build speed and confidence with timed CBT practice.':'Select an examination to view available practice papers.'}</p></div><div className="library-count"><FileText size={17}/><b>{exams.length}</b><span>published exams</span></div></div>
     {initialPractice && <article className="quick-practice-card practice-setup-card"><div className="practice-setup-intro"><span className="section-kicker">PERSONALISED PRACTICE</span><h3>Build a focused study session</h3><p>Choose a subject and how many questions to tackle. Each session includes a shuffled mix of questions. Get instant feedback after every answer. No timer and no formal exam attempt.</p></div><div className="practice-setup-controls"><label><span>Subject</span><select value={practiceSubjectId} onChange={event=>setPracticeSubjectId(event.target.value)} disabled={!practiceSubjects.length}><option value="">Choose a subject</option>{practiceSubjects.map(subject=><option key={subject.id} value={subject.id}>{subject.name} · {subject.questionCount} questions</option>)}</select></label><label><span>Questions</span><select value={practiceQuestionCount} onChange={event=>setPracticeQuestionCount(Number(event.target.value))}><option value={5}>5 questions</option><option value={10}>10 questions</option><option value={15}>15 questions</option><option value={20}>20 questions</option><option value={30}>30 questions</option></select></label><button className="hero-cta" onClick={() => void startQuickPractice()} disabled={targetedQuestionLoading || !practiceSubjectId}>{targetedQuestionLoading ? 'Preparing session…' : 'Start practice session'} <ArrowRight size={16}/></button></div></article>}
     <div className="exam-library-tools"><label className="exam-search"><Search size={16}/><input type="search" value={searchQuery} onChange={event=>setSearchQuery(event.target.value)} placeholder="Search exam papers by title or category" aria-label="Search exam papers"/>{searchQuery&&<button type="button" onClick={()=>setSearchQuery('')} aria-label="Clear search"><X size={15}/></button>}</label><span className="exam-results-count">{visible.length} {visible.length===1?'paper':'papers'} found</span></div>
     <div className="exam-filters">{['ALL','JAMB','WAEC','NECO','POST_UTME','GENERAL'].map(type=><button key={type} className={filter===type?'active':''} onClick={()=>setFilter(type)}>{type==='ALL'?'All exams':type.replace('_',' ')} <span>{categoryCount(type)}</span></button>)}</div>
-    {checkingAttempt&&!activeExam&&<div className="library-empty">Checking for an unfinished examination…</div>}{loading?<div className="library-empty">Loading examination library…</div>:visible.length?<div className="library-grid">{visible.map(exam=><article className={`library-card ${examColors[exam.exam_type]||''}`} key={exam.id}><div className="library-card-top"><span className="library-brand">{exam.exam_type.replace('_',' ')}</span><span className="library-arrow"><ArrowRight size={17}/></span></div><h3>{exam.title}</h3><p>{exam.description||'Timed examination practice designed to help you prepare with confidence.'}</p><div className="library-meta"><span><FileText size={14}/>{exam.total_questions} questions</span><span><Clock3 size={14}/>{exam.duration_minutes} minutes</span></div><button className="library-start" disabled={checkingAttempt} onClick={()=>setInstructionsOpen(exam)}>{checkingAttempt?'Checking your exam…':'View exam'} <ArrowRight size={15}/></button></article>)}</div>:<div className="library-empty"><div className="empty-icon"><GraduationCap size={28}/></div><h3>{normalizedSearch || filter !== 'ALL' ? 'No matching exams found' : 'No published exams yet'}</h3><p>{normalizedSearch || filter !== 'ALL' ? 'Try a different search term or choose another examination category.' : 'New practice papers will appear here when they are published by the TutorGem team.'}</p>{(normalizedSearch || filter !== 'ALL')&&<button className="library-reset" onClick={()=>{setSearchQuery('');setFilter('ALL')}}>Clear search and filters</button>}</div>}
+    {checkingAttempt&&!activeExam&&<div className="library-empty">Checking for an unfinished examination…</div>}{loading?<div className="library-empty">Loading examination library…</div>:visible.length?<div className="exam-folder-grid">{folderNames.map(subjectName=>{const subjectExams=visible.filter(exam=>(exam.subject_name||'General / Mixed')===subjectName);const expanded=openSubjectFolder===subjectName;return <article className={expanded?'exam-folder-card expanded':'exam-folder-card'} key={subjectName}><button className="exam-folder-heading" onClick={()=>setOpenSubjectFolder(expanded?null:subjectName)} aria-expanded={expanded}><span className="exam-folder-icon">{expanded?<FolderOpen size={23}/>:<Folder size={23}/>}</span><span className="exam-folder-name"><b>{subjectName}</b><small>{subjectExams.length} {subjectExams.length===1?'practice set':'practice sets'} · {subjectExams.reduce((sum,exam)=>sum+exam.total_questions,0)} questions</small></span><span className="exam-folder-chevron">{expanded?'−':'+'}</span></button>{expanded&&<div className="exam-folder-sets">{subjectExams.map(exam=><div className="exam-set-row" key={exam.id}><div className="exam-set-icon"><FileText size={17}/></div><div className="exam-set-copy"><b>{exam.title.replace(/^.*?Practice Set/i,'Practice Set')}</b><small>{exam.exam_type.replace('_',' ')} · {exam.total_questions} questions · {exam.duration_minutes} minutes</small></div><button className="library-start" disabled={checkingAttempt} onClick={()=>setInstructionsOpen(exam)}>{checkingAttempt?'Checking…':'Open set'} <ArrowRight size={14}/></button></div>)}</div>}</article>})}</div>:<div className="library-empty"><div className="empty-icon"><GraduationCap size={28}/></div><h3>{normalizedSearch || filter !== 'ALL' ? 'No matching exams found' : 'No published exams yet'}</h3><p>{normalizedSearch || filter !== 'ALL' ? 'Try a different search term or choose another examination category.' : 'New practice papers will appear here when they are published by the TutorGem team.'}</p>{(normalizedSearch || filter !== 'ALL')&&<button className="library-reset" onClick={()=>{setSearchQuery('');setFilter('ALL')}}>Clear search and filters</button>}</div>}
     {instructionsOpen&&<div className="cbt-confirm-backdrop"><div className="cbt-confirm exam-instructions"><button className="cbt-confirm-close" onClick={()=>setInstructionsOpen(null)}><X/></button><span className="section-kicker">{instructionsOpen.exam_type} EXAMINATION</span><h3>{instructionsOpen.title}</h3><p>{instructionsOpen.description||'You are about to begin a timed practice examination.'}</p><div className="instruction-metrics"><span><FileText size={15}/>{instructionsOpen.total_questions} questions</span><span><Clock3 size={15}/>{instructionsOpen.duration_minutes} minutes</span></div>{instructionsOpen.instructions&&<div className="instruction-text"><b>Instructions</b><p>{instructionsOpen.instructions}</p></div>}<div className="cbt-confirm-actions"><button className="cbt-secondary" onClick={()=>setInstructionsOpen(null)}>Not now</button><button className="hero-cta" onClick={()=>void beginExam(instructionsOpen)}>Start examination <ArrowRight size={15}/></button></div></div></div>}
   </section>
 }
