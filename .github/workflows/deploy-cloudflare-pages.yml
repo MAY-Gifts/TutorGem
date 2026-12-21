@@ -25,6 +25,11 @@ jobs:
         with:
           node-version: 22
 
+      - name: Update npm to patched resolver
+        run: npm install --global npm@11.21.2
+      - name: Verify npm version
+        run: npm --version
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Audit dependencies
