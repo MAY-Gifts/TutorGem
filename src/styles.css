@@ -419,3 +419,9 @@ input,textarea,select{accent-color:#758a5d}
 .admin-question-actions{display:flex;flex-wrap:wrap;gap:6px}
 .admin-question-actions .publish-toggle{font-size:9px;padding:7px 9px}
 @media(max-width:760px){.admin-question-row{display:block}.admin-question-actions{margin-top:10px}}
+
+.admin-bulk-import{display:grid;gap:9px;margin:10px 0 18px;padding:14px;border:1px solid #e2e5d8;border-radius:12px;background:rgba(250,251,244,.76)}
+.admin-bulk-import>div{display:grid;gap:4px}
+.admin-bulk-import>div b{color:#43573b;font-size:11px}
+.admin-bulk-import>div small{color:#7d8674;font-size:9px;line-height:1.5}
+.admin-bulk-import textarea{width:100%;min-height:130px;padding:11px;border:1px solid #e2e5d8;border-radius:9px;background:rgba(255,255,250,.9);color:#344332;font:11px/1.5 ui-monospace,monospace;resize:vertical}
