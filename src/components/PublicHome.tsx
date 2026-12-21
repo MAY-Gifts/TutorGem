@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronRight, GraduationCap, Lightbulb, Menu, ShieldCheck, Sparkles, Target, Trophy, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronRight, GraduationCap, Lightbulb, Menu, ShieldCheck, Target, Trophy, X } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Props = { client: SupabaseClient | null; onSignIn: () => void; onSignUp: () => void }
@@ -76,6 +76,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
   const [activeSlide, setActiveSlide] = useState(0)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [carouselPaused, setCarouselPaused] = useState(false)
+  const [page, setPage] = useState<'home' | 'examinations' | 'why' | 'advice'>('home')
 
   useEffect(() => {
     if (!client) return
@@ -106,10 +107,8 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
   }, [carouselPaused])
 
   const currentSlide = slides[activeSlide]
-  const jumpTo = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
-    setMobileOpen(false)
-  }
+  const navigate = (next: 'home' | 'examinations' | 'why' | 'advice') => { setPage(next); setMobileOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const jumpTo = (_id: string) => navigate('examinations')
   const moveSlide = (direction: number) => setActiveSlide((current) => (current + direction + slides.length) % slides.length)
 
   return <div className="public-home premium-home">
@@ -120,16 +119,17 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
       </a>
       <button className="public-mobile-toggle" onClick={() => setMobileOpen((value) => !value)} aria-label="Toggle navigation">{mobileOpen ? <X/> : <Menu/>}</button>
       <nav className={mobileOpen ? 'public-links open' : 'public-links'}>
-        <button onClick={() => jumpTo('home')}>Home</button>
-        <button onClick={() => jumpTo('examinations')}>Examinations</button>
-        <button onClick={() => jumpTo('why-tutorgem')}>Why TutorGem</button>
-        <button onClick={() => jumpTo('study-advice')}>Study advice</button>
+        <button onClick={() => navigate('home')}>Home</button>
+        <button onClick={() => navigate('examinations')}>Examinations</button>
+        <button onClick={() => navigate('why')}>Why TutorGem</button>
+        <button onClick={() => navigate('advice')}>Study advice</button>
         <button className="public-nav-signin" onClick={() => { setMobileOpen(false); onSignIn() }}>Sign in</button>
         <button className="public-nav-cta" onClick={() => { setMobileOpen(false); onSignUp() }}>Get started <ArrowUpRight size={15}/></button>
       </nav>
     </header>
 
     <main id="home">
+      {page === 'home' && <>
       <section className={`premium-hero premium-hero-${currentSlide.tone}`} aria-roledescription="carousel" aria-label="TutorGem examination highlights" onMouseEnter={() => setCarouselPaused(true)} onMouseLeave={() => setCarouselPaused(false)} onFocus={() => setCarouselPaused(true)} onBlur={() => setCarouselPaused(false)}>
         <div className="premium-hero-photo" key={currentSlide.image}>
           <img src={currentSlide.image} alt={currentSlide.alt} fetchPriority="high" decoding="async"/>
@@ -137,7 +137,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
         </div>
         <div className="premium-hero-inner">
           <div className="premium-hero-copy">
-            <span className="premium-hero-kicker"><Sparkles size={14}/> {currentSlide.eyebrow}</span>
+            <span className="premium-hero-kicker">{currentSlide.eyebrow}</span>
             <span className="premium-slide-label">{currentSlide.exam}</span>
             <h1 key={currentSlide.title}>{currentSlide.title}</h1>
             <p>{currentSlide.description}</p>
@@ -167,7 +167,7 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
         </div>
       </section>
 
-      <div className="premium-exam-ribbon"><span>PREPARATION FOR YOUR NEXT STEP</span><b>JAMB</b><i/><b>WAEC</b><i/><b>NECO</b><i/><b>POST-UTME</b></div>
+      <div className="premium-exam-ribbon"><span>PREPARATION FOR YOUR NEXT STEP</span><div className="premium-exam-tabs"><span className="premium-exam-tab"><img src="https://thenationonlineng.net/wp-content/uploads/2019/06/2019-UTME.jpg" alt="JAMB logo"/>JAMB</span><span className="premium-exam-tab"><img src="https://waecinternational.org/timetable/images/logo.png" alt="WAEC logo"/>WAEC</span><span className="premium-exam-tab"><img src="https://ssceexternal.neco.gov.ng/assets/neco-logo.df6f9256.png" alt="NECO logo"/>NECO</span><span className="premium-exam-tab premium-post-utme">POST-UTME</span></div></div>
 
       <section className="premium-stats" aria-label="TutorGem platform statistics">
         <div className="premium-stat-lead"><span className="premium-stat-icon"><BookOpen size={20}/></span><div><strong>{questionTotal.toLocaleString('en-NG')}+</strong><span>Published practice questions</span></div></div>
@@ -176,10 +176,11 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
         <div><strong>Anytime</strong><span>Learn at your own pace</span></div>
       </section>
 
-      <section className="premium-section" id="examinations">
+      </>}
+      {page === 'examinations' && <section className="premium-section premium-page-section" id="examinations">
         <div className="premium-section-heading">
           <div><span className="premium-overline">CHOOSE YOUR EXAMINATION</span><h2>Start with the goal you're working towards.</h2><p>Explore a preparation pathway and find practice questions for your next milestone.</p></div>
-          <span className="premium-heading-stamp"><GraduationCap size={25}/></span>
+          
         </div>
         <div className="premium-exam-grid">
           {examDetails.map((exam) => {
@@ -193,9 +194,9 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
             </article>
           })}
         </div>
-      </section>
+      </section>}
 
-      <section className="premium-why" id="why-tutorgem">
+      {page === 'why' && <section className="premium-why premium-page-section" id="why-tutorgem">
         <div className="premium-section-heading">
           <div><span className="premium-overline">A BETTER WAY TO PREPARE</span><h2>More than answering questions.</h2><p>A focused learning space designed to help you make your preparation count.</p></div>
         </div>
@@ -205,9 +206,9 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
             return <article key={benefit.title}><span className="premium-benefit-index">0{index + 1}</span><div className="premium-benefit-icon"><Icon size={21}/></div><h3>{benefit.title}</h3><p>{benefit.copy}</p></article>
           })}
         </div>
-      </section>
+      </section>}
 
-      <section className="premium-study" id="study-advice">
+      {page === 'advice' && <section className="premium-study premium-page-section" id="study-advice">
         <div className="premium-section-heading">
           <div><span className="premium-overline">A LITTLE GUIDANCE GOES A LONG WAY</span><h2>Study smarter, one habit at a time.</h2><p>Simple preparation advice you can put into practice today.</p></div>
           <span className="premium-heading-stamp"><Lightbulb size={23}/></span>
@@ -215,8 +216,9 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
         <div className="premium-tip-grid">
           {studyTips.map((tip) => <article key={tip.number}><div><span>{tip.number}</span><small>{tip.tag}</small></div><h3>{tip.title}</h3><p>{tip.copy}</p></article>)}
         </div>
-      </section>
+      </section>}
 
+      {page === 'home' && <>
       <section className="premium-how">
         <div className="premium-how-copy"><span className="premium-overline">YOUR LEARNING JOURNEY</span><h2>Small steps make a big difference.</h2><p>Start with a subject, practise consistently and use your progress to guide what you do next.</p><button className="premium-primary" onClick={onSignUp}>Start your journey <ArrowRight size={16}/></button></div>
         <div className="premium-how-steps">
@@ -230,12 +232,13 @@ export default function PublicHome({ client, onSignIn, onSignUp }: Props) {
         <div><span className="premium-overline">YOUR NEXT CHAPTER STARTS HERE</span><h2>Give your goals the preparation they deserve.</h2><p>Create your free TutorGem account and make your next study session count.</p></div>
         <button className="premium-primary" onClick={onSignUp}>Create your free account <ArrowRight size={17}/></button>
       </section>
+      </>}
     </main>
 
     <footer className="premium-footer">
-      <a className="public-brand" href="#home"><span className="public-brand-mark"><GraduationCap size={21}/></span><span><b>TutorGem</b><small>LEARN · PRACTISE · EXCEL</small></span></a>
-      <span>© {new Date().getFullYear()} TutorGem · A product of KOASTA Technologies</span>
-      <button onClick={onSignIn}>Student sign in <ArrowUpRight size={14}/></button>
+      <a className="public-brand" href="#home" onClick={(event) => { event.preventDefault(); navigate("home") }}><span className="public-brand-mark"><GraduationCap size={21}/></span><span><b>TutorGem</b><small>LEARN · PRACTISE · EXCEL</small></span></a>
+      <nav className="premium-footer-links" aria-label="Footer navigation"><button onClick={() => navigate("home")}>Home</button><button onClick={() => navigate("examinations")}>Examinations</button><button onClick={() => navigate("why")}>Why TutorGem</button><button onClick={() => navigate("advice")}>Study Advice</button><button onClick={onSignIn}>Student sign in</button></nav>
+      <div className="premium-copyright">© {new Date().getFullYear()} TutorGem · A product of KOASTA Technologies</div>
     </footer>
   </div>
 }
