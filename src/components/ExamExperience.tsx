@@ -174,7 +174,8 @@ export default function ExamExperience({ client, initialPractice = false, initia
       setTargetedQuestionLoading(false)
       return
     }
-    const shuffled = [...data].sort(() => Math.random() - 0.5)
+    const shuffled = [...data]
+    for (let i = shuffled.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]] }
     const session = shuffled.slice(0, Math.min(practiceQuestionCount, shuffled.length)) as Question[]
     setPracticeSession(session)
     setPracticeSessionIndex(0)
