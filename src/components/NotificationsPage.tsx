@@ -132,7 +132,7 @@ export default function NotificationsPage({ client, onMessage, onNavigate }: { c
         <label className="reminder-field">Preferred time<input type="time" value={prefs.reminder_time} onChange={event => setPrefs(value => ({ ...value, reminder_time: event.target.value }))}/></label>
         <label className="reminder-field">Daily question goal<input type="number" min="1" max="200" required value={prefs.daily_goal} onChange={event => setPrefs(value => ({ ...value, daily_goal: Number(event.target.value) }))}/></label>
         <label className="reminder-toggle goal-toggle"><span><b>Daily goal nudges</b><small>Include your daily target in reminder planning</small></span><input type="checkbox" checked={prefs.daily_goal_reminders} onChange={event => setPrefs(value => ({ ...value, daily_goal_reminders: event.target.checked }))}/></label>
-        <div className="reminder-disclosure"><Bell size={15}/><span>Your preferred schedule and daily goal are saved to your account. Timed reminder delivery is the next implementation phase; browser-closed alerts will additionally require push-notification setup.</span></div>
+        <div className="reminder-disclosure"><Bell size={15}/><span>TutorGem checks your saved schedule every five minutes and adds due reminders to your in-app inbox. Alerts while the browser is closed still require the separate push-notification setup.</span></div>
         <button className="notifications-save" disabled={saving}>{saving ? <LoaderCircle className="notifications-spin" size={15}/> : <Save size={15}/>} Save reminder settings</button>
       </form>
     </div>
